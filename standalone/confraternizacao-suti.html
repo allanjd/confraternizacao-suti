@@ -1,0 +1,5615 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confraternização da Equipe SUTI — Controle de Vagas e Convidados</title>
+  <meta
+    name="description"
+    content="Sistema oficial para confirmação de presença, controle dinâmico das 35 vagas da equipe SUTI, geração de Pix BR Code (R$ 45,00) e gestão pelo organizador."
+  />
+  <meta name="theme-color" content="#1D4ED8" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+/* ==========================================================================
+   Confraternização da Equipe SUTI — Sistema de Design (Azul & Branco)
+   Cores semânticas: Verde (confirmado/pago), Amarelo (pendente/sem resposta),
+   Vermelho (desistência/fila de espera/lotação máxima).
+   ========================================================================== */
+
+:root {
+  /* Superfícies e Tipografia */
+  --bg-page: #f3f7fc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafd;
+  --bg-blue-tint: #eff6ff;
+  --border-color: #dbe5f1;
+  --border-strong: #c2d4ea;
+
+  --text-primary: #0f2340;
+  --text-secondary: #475b78;
+  --text-muted: #6b7f9c;
+
+  /* Azul Institucional SUTI */
+  --blue-900: #0f294a;
+  --blue-800: #163b6b;
+  --blue-700: #1d4ed8;
+  --blue-600: #2563eb;
+  --blue-500: #3b82f6;
+  --blue-100: #dbeafe;
+  --blue-50: #eff6ff;
+
+  /* Verde — Confirmado / Pago / Vaga Garantida */
+  --green-700: #15803d;
+  --green-600: #16a34a;
+  --green-100: #dcfce7;
+  --green-200: #bbf7d0;
+  --green-50: #f0fdf4;
+
+  /* Amarelo — Aguardando Pagamento / Sem Resposta / Pendente */
+  --yellow-800: #854d0e;
+  --yellow-600: #ca8a04;
+  --yellow-100: #fef9c3;
+  --yellow-200: #fde047;
+  --yellow-50: #fefce8;
+
+  /* Vermelho — Não vou / Fila de Espera / Lotação Máxima */
+  --red-700: #b91c1c;
+  --red-600: #dc2626;
+  --red-100: #fee2e2;
+  --red-200: #fecaca;
+  --red-50: #fef2f2;
+
+  /* Elevação & Raios */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(15, 35, 64, 0.05);
+  --shadow-md: 0 4px 16px -4px rgba(15, 41, 74, 0.08), 0 1px 3px rgba(15, 41, 74, 0.04);
+  --shadow-lg: 0 16px 40px -12px rgba(15, 41, 74, 0.16);
+
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  background: linear-gradient(180deg, #eaf2fd 0%, var(--bg-page) 220px, var(--bg-page) 100%);
+  min-height: 100vh;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  margin: 0;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+p {
+  margin: 0;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--blue-50);
+  color: var(--blue-800);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.container {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* --------------------------------------------------------------------------
+   Cabeçalho Fixo
+   -------------------------------------------------------------------------- */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--blue-700), var(--blue-900));
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brand-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--blue-700);
+}
+
+.brand-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.primary-nav {
+  display: inline-flex;
+  background: var(--bg-page);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  gap: 4px;
+}
+
+.nav-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 8px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.nav-tab:hover {
+  color: var(--blue-700);
+}
+
+.nav-tab.is-active {
+  background: #ffffff;
+  color: var(--blue-700);
+  box-shadow: var(--shadow-sm);
+}
+
+.sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+}
+
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue-500);
+}
+
+.sync-indicator.is-remote .sync-dot {
+  background: var(--green-600);
+}
+
+/* --------------------------------------------------------------------------
+   Conteúdo Principal & Faixa do Evento
+   -------------------------------------------------------------------------- */
+.main-content {
+  padding-top: 24px;
+  padding-bottom: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.event-hero {
+  background: linear-gradient(135deg, #0f294a 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  box-shadow: var(--shadow-md);
+}
+
+.event-hero h1 {
+  color: #ffffff;
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.event-subtitle {
+  color: #dbeafe;
+  font-size: 0.95rem;
+  margin-top: 6px;
+}
+
+.event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #eff6ff;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+
+.event-rules-chip {
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  font-size: 0.84rem;
+  color: #eff6ff;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.event-rules-chip strong {
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Dashboard em Tempo Real (6 Cartões + Barra de Ocupação)
+   -------------------------------------------------------------------------- */
+.dashboard-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.section-heading-row h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--blue-900);
+}
+
+.capacity-pill {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--green-100);
+  color: var(--green-700);
+  border: 1px solid var(--green-200);
+}
+
+.capacity-pill.is-full {
+  background: var(--red-100);
+  color: var(--red-700);
+  border-color: var(--red-200);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kpi-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.kpi-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+.kpi-value {
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+.kpi-foot {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.kpi-blue .kpi-value { color: var(--blue-800); }
+.kpi-green { background: linear-gradient(180deg, #ffffff 0%, var(--green-50) 100%); }
+.kpi-green .kpi-value { color: var(--green-700); }
+
+.kpi-yellow { background: linear-gradient(180deg, #ffffff 0%, var(--yellow-50) 100%); }
+.kpi-yellow .kpi-value { color: var(--yellow-800); }
+
+.kpi-red { background: linear-gradient(180deg, #ffffff 0%, var(--red-50) 100%); }
+.kpi-red .kpi-value { color: var(--red-700); }
+
+.kpi-highlight {
+  background: linear-gradient(180deg, #ffffff 0%, var(--blue-50) 100%);
+  border-color: var(--blue-100);
+}
+.kpi-highlight .kpi-value { color: var(--blue-700); }
+.kpi-highlight.is-available {
+  background: linear-gradient(180deg, #ffffff 0%, var(--green-50) 100%);
+  border-color: var(--green-200);
+}
+.kpi-highlight.is-available .kpi-value { color: var(--green-700); }
+.kpi-highlight.is-full {
+  background: linear-gradient(180deg, #ffffff 0%, var(--red-50) 100%);
+  border-color: var(--red-200);
+}
+.kpi-highlight.is-full .kpi-value { color: var(--red-700); }
+
+/* Barra de Ocupação */
+.occupancy-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.occupancy-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.occupancy-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.occupancy-summary {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.occupancy-bar {
+  width: 100%;
+  height: 12px;
+  background: var(--bg-page);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  display: flex;
+  border: 1px solid var(--border-color);
+}
+
+.bar-seg {
+  height: 100%;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.seg-confirmed { background: var(--green-600); }
+.seg-unanswered { background: #facc15; }
+.seg-paid { background: var(--blue-600); }
+.seg-free { background: #e2ecf9; }
+
+.occupancy-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.dot-green { background: var(--green-600); }
+.dot-yellow { background: #facc15; }
+.dot-blue { background: var(--blue-600); }
+.dot-free { background: #d2e3f8; border: 1px solid #b5ccec; }
+
+/* --------------------------------------------------------------------------
+   Cartões e Formulários Base
+   -------------------------------------------------------------------------- */
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+}
+
+.card-elevated {
+  box-shadow: var(--shadow-md);
+}
+
+.card-soft {
+  background: #f9fbff;
+}
+
+.card-header {
+  margin-bottom: 18px;
+}
+
+.card-header h3 {
+  font-size: 1.15rem;
+  margin-bottom: 4px;
+}
+
+.card-header p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.card-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="url"],
+input[type="search"],
+select,
+textarea {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 0.94rem;
+  color: var(--text-primary);
+  background: #ffffff;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 10px 13px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--blue-600);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+textarea {
+  resize: vertical;
+}
+
+.field-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--blue-700);
+}
+
+/* Botões */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.btn-lg {
+  padding: 12px 22px;
+  font-size: 0.95rem;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  border-radius: 8px;
+}
+
+.btn-primary {
+  background: var(--blue-700);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--blue-800);
+}
+
+.btn-success {
+  background: var(--green-600);
+  color: #ffffff;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: var(--green-700);
+}
+
+.btn-outline {
+  background: #ffffff;
+  color: var(--blue-700);
+  border-color: var(--border-strong);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--blue-50);
+  border-color: var(--blue-500);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.btn-danger-outline {
+  background: #ffffff;
+  color: var(--red-700);
+  border-color: var(--red-200);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--red-50);
+  border-color: var(--red-600);
+}
+
+.btn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Alertas */
+.alert {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.alert-info {
+  background: var(--blue-50);
+  color: var(--blue-900);
+  border-color: var(--blue-100);
+}
+
+.alert-success {
+  background: var(--green-50);
+  color: var(--green-700);
+  border-color: var(--green-200);
+}
+
+.alert-warning {
+  background: var(--yellow-50);
+  color: var(--yellow-800);
+  border-color: var(--yellow-200);
+}
+
+.alert-danger {
+  background: var(--red-50);
+  color: var(--red-700);
+  border-color: var(--red-200);
+}
+
+/* Badges Semânticos */
+.status-badge,
+.rule-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.badge-green {
+  background: var(--green-100);
+  color: var(--green-700);
+  border-color: var(--green-200);
+}
+
+.badge-yellow {
+  background: var(--yellow-100);
+  color: var(--yellow-800);
+  border-color: var(--yellow-200);
+}
+
+.badge-red {
+  background: var(--red-100);
+  color: var(--red-700);
+  border-color: var(--red-200);
+}
+
+.badge-blue {
+  background: var(--blue-100);
+  color: var(--blue-800);
+  border-color: #bfdbfe;
+}
+
+.badge-neutral {
+  background: #f1f5f9;
+  color: var(--text-muted);
+  border-color: #e2e8f0;
+}
+
+.mono-pill {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--blue-50);
+  color: var(--blue-800);
+  border: 1px solid var(--blue-100);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.mono-pill-lg {
+  font-size: 0.88rem;
+  padding: 5px 11px;
+}
+
+.mono-text {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  word-break: break-all;
+}
+
+/* --------------------------------------------------------------------------
+   Área do Colega
+   -------------------------------------------------------------------------- */
+.colleague-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.rules-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rules-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.rules-list li strong {
+  color: var(--text-primary);
+}
+
+.rules-list .rule-badge {
+  min-width: 82px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Cabeçalho de Identidade do Colega */
+.colleague-identity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.identity-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.identity-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--blue-100);
+  color: var(--blue-800);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.identity-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.identity-email {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.identity-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Opções de Presença & Acompanhante */
+.choice-fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.choice-fieldset legend {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+
+.attendance-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.choice-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-color);
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.choice-card input {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--blue-700);
+  flex-shrink: 0;
+}
+
+.choice-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.choice-title {
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: var(--text-primary);
+}
+
+.choice-desc {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.choice-green:has(input:checked) {
+  border-color: var(--green-600);
+  background: var(--green-50);
+}
+.choice-green:has(input:checked) input {
+  accent-color: var(--green-600);
+}
+
+.choice-red:has(input:checked) {
+  border-color: var(--red-600);
+  background: var(--red-50);
+}
+.choice-red:has(input:checked) input {
+  accent-color: var(--red-600);
+}
+
+.companion-section {
+  padding-top: 18px;
+  border-top: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.companion-count-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.radio-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.radio-pill input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--blue-700);
+}
+
+.radio-pill:has(input:checked) {
+  border-color: var(--blue-600);
+  background: var(--blue-50);
+  color: var(--blue-900);
+}
+
+.companion-details {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Bloco Pix BR Code */
+.pix-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pix-box-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pix-box-header h4 {
+  font-size: 1rem;
+  color: var(--blue-900);
+}
+
+.pix-box-header p {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.pix-content-grid {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.pix-qr-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pix-qr-frame {
+  width: 184px;
+  height: 184px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 10px;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.pix-qr-frame svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pix-qr-caption {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pix-details-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pix-meta-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.pix-meta-list dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.pix-meta-list dd {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pix-code-group textarea {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  background: #ffffff;
+  color: var(--blue-900);
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+/* Upload de Comprovante */
+.receipt-upload-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.receipt-upload-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.receipt-upload-header label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.required-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--blue-800);
+  background: var(--blue-100);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.dropzone {
+  position: relative;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: #fafcff;
+  padding: 22px 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.dropzone:hover,
+.dropzone.is-dragover {
+  border-color: var(--blue-600);
+  background: var(--blue-50);
+}
+
+.dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dropzone-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  pointer-events: none;
+}
+
+.dropzone-copy svg {
+  color: var(--blue-600);
+}
+
+.receipt-attached-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--green-50);
+  border: 1px solid var(--green-200);
+}
+
+.receipt-file-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.receipt-file-meta strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--green-700);
+  word-break: break-all;
+}
+
+.receipt-file-meta small {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.receipt-file-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green-600);
+  color: #ffffff;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.form-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+}
+
+.saved-timestamp {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Modo Organizador
+   -------------------------------------------------------------------------- */
+.lock-card-wrapper {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+}
+
+.lock-card {
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lock-card form {
+  text-align: left;
+  margin-top: 6px;
+}
+
+.lock-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto;
+  border-radius: 16px;
+  background: var(--blue-50);
+  color: var(--blue-700);
+  display: grid;
+  place-items: center;
+}
+
+.organizer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.subnav-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #ffffff;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+.subnav-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.subnav-tab:hover {
+  color: var(--blue-700);
+}
+
+.subnav-tab.is-active {
+  background: var(--blue-700);
+  color: #ffffff;
+}
+
+/* Tabela do Organizador */
+.table-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.search-box {
+  position: relative;
+  max-width: 520px;
+}
+
+.search-box svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-box input {
+  padding-left: 38px;
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-pill {
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.filter-pill:hover {
+  border-color: var(--blue-500);
+  color: var(--blue-700);
+}
+
+.filter-pill.is-active {
+  background: var(--blue-700);
+  border-color: var(--blue-700);
+  color: #ffffff;
+}
+
+.table-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.guests-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  min-width: 820px;
+}
+
+.guests-table th {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  padding: 12px 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.guests-table td {
+  padding: 12px 12px;
+  border-bottom: 1px solid #edf2f9;
+  vertical-align: middle;
+}
+
+.guests-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.guests-table tbody tr:hover {
+  background: #fafcff;
+}
+
+.colleague-cell-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.colleague-cell-email {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.companion-cell-time {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.col-actions {
+  text-align: right;
+}
+
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.empty-table-cell {
+  text-align: center;
+  padding: 28px 16px !important;
+  color: var(--text-muted);
+}
+
+/* Editor dos 28 Colegas */
+.bulk-drawer {
+  background: var(--bg-blue-tint);
+  border: 1px solid var(--blue-100);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bulk-drawer label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--blue-900);
+}
+
+.directory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.directory-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+/* Configurações */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.settings-full-width {
+  grid-column: 1 / -1;
+}
+
+.pix-test-preview {
+  font-size: 0.8rem;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--green-50);
+  color: var(--green-700);
+  border: 1px solid var(--green-200);
+  word-break: break-all;
+}
+
+.pix-test-preview.is-error {
+  background: var(--red-50);
+  color: var(--red-700);
+  border-color: var(--red-200);
+}
+
+/* Exportar / Importar */
+.export-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.export-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.export-card p {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.export-card-danger {
+  border-color: var(--red-200);
+  background: linear-gradient(180deg, #ffffff 0%, #fffafa 100%);
+}
+
+/* --------------------------------------------------------------------------
+   Modais & Toasts
+   -------------------------------------------------------------------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 35, 64, 0.56);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-lg {
+  max-width: 780px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.modal-header h3 {
+  font-size: 1.05rem;
+}
+
+.icon-btn {
+  border: none;
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.icon-btn:hover {
+  background: var(--blue-100);
+  color: var(--blue-900);
+}
+
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.modal-footer,
+.modal-footer-inline {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.modal-footer-inline {
+  padding: 14px 0 0;
+  background: transparent;
+}
+
+.receipt-preview-img {
+  max-width: 100%;
+  max-height: 62vh;
+  display: block;
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+}
+
+.receipt-preview-pdf {
+  width: 100%;
+  height: 62vh;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.edit-guest-summary {
+  background: var(--bg-blue-tint);
+  border: 1px solid var(--blue-100);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 0.88rem;
+}
+
+.toast-container {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 380px;
+}
+
+.toast {
+  background: var(--blue-900);
+  color: #ffffff;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  animation: toastIn 0.22s ease;
+}
+
+.toast-success { background: var(--green-700); }
+.toast-warning { background: var(--yellow-800); }
+.toast-danger { background: var(--red-700); }
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Rodapé */
+.site-footer {
+  border-top: 1px solid var(--border-color);
+  background: #ffffff;
+  padding: 18px 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+   Responsividade (Tablets & Celulares)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .colleague-grid,
+  .settings-grid,
+  .export-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .event-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+  .event-rules-chip {
+    width: 100%;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .attendance-options,
+  .companion-count-options,
+  .pix-content-grid,
+  .pix-meta-list {
+    grid-template-columns: 1fr;
+  }
+  .pix-qr-column {
+    align-items: center;
+  }
+  .directory-row {
+    grid-template-columns: 1fr;
+  }
+  .sync-indicator {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 14px;
+  }
+  .card {
+    padding: 18px 16px;
+  }
+  .primary-nav {
+    width: 100%;
+  }
+  .nav-tab {
+    flex: 1;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+  }
+  .kpi-value {
+    font-size: 1.55rem;
+  }
+  .toast-container {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    max-width: none;
+  }
+}
+
+</style>
+</head>
+<body>
+  <!-- Cabeçalho Principal -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-tag">EQUIPE SUTI</span>
+          <span class="brand-title" id="header-event-title">Confraternização da Equipe SUTI</span>
+        </div>
+      </div>
+
+      <nav class="primary-nav" aria-label="Navegação principal">
+        <button type="button" class="nav-tab is-active" id="nav-tab-colleague" data-view="colleague" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span>Área do Colega</span>
+        </button>
+        <button type="button" class="nav-tab" id="nav-tab-organizer" data-view="organizer" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <span>Modo Organizador</span>
+        </button>
+      </nav>
+
+      <div class="sync-indicator" id="sync-indicator" title="Origem de persistência dos dados">
+        <span class="sync-dot" aria-hidden="true"></span>
+        <span id="sync-indicator-text">Modo Local</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Faixa do Evento -->
+    <section class="event-hero" aria-labelledby="hero-title">
+      <div class="event-hero-main">
+        <h1 id="hero-title">Confraternização da Equipe SUTI</h1>
+        <p class="event-subtitle" id="hero-subtitle">Lista oficial de presença e controle dinâmico de vagas</p>
+        <div class="event-meta">
+          <span class="meta-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span id="hero-date">Sexta-feira, 18 de Dezembro · 19h00</span>
+          </span>
+          <span class="meta-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span id="hero-location">Espaço de Eventos · Cuiabá - MT</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="event-rules-chip">
+        <div class="rule-line"><strong>35 vagas</strong> no total</div>
+        <div class="rule-line"><strong>28 colegas SUTI</strong> prioritários e isentos</div>
+        <div class="rule-line"><strong>R$ 45,00</strong> por acompanhante (máx. 1)</div>
+      </div>
+    </section>
+
+    <!-- Painel de Resumo (Dashboard) em Tempo Real -->
+    <section class="dashboard-section" aria-label="Painel de resumo de vagas em tempo real">
+      <div class="section-heading-row">
+        <h2>Painel de Vagas em Tempo Real</h2>
+        <span class="capacity-pill" id="capacity-status-pill">Vagas disponíveis</span>
+      </div>
+
+      <div class="kpi-grid">
+        <article class="kpi-card kpi-blue" id="kpi-card-total">
+          <span class="kpi-label">Capacidade Total</span>
+          <strong class="kpi-value" id="metric-capacidade-total">35</strong>
+          <span class="kpi-foot">Limite máximo da festa</span>
+        </article>
+
+        <article class="kpi-card kpi-green" id="kpi-card-confirmed">
+          <span class="kpi-label">Colegas Confirmados</span>
+          <strong class="kpi-value" id="metric-colegas-confirmados">0</strong>
+          <span class="kpi-foot">Responderam &ldquo;Vou&rdquo; (isentos)</span>
+        </article>
+
+        <article class="kpi-card kpi-red" id="kpi-card-declined">
+          <span class="kpi-label">Desistências</span>
+          <strong class="kpi-value" id="metric-desistencias">0</strong>
+          <span class="kpi-foot" id="metric-desistencias-foot">&ldquo;Não vou&rdquo; (+0 vagas liberadas)</span>
+        </article>
+
+        <article class="kpi-card kpi-yellow" id="kpi-card-unanswered">
+          <span class="kpi-label">Sem Resposta</span>
+          <strong class="kpi-value" id="metric-sem-resposta">28</strong>
+          <span class="kpi-foot">Vagas ainda reservadas</span>
+        </article>
+
+        <article class="kpi-card kpi-green" id="kpi-card-paid">
+          <span class="kpi-label">Acompanhantes Pagos</span>
+          <strong class="kpi-value" id="metric-acompanhantes-pagos">0</strong>
+          <span class="kpi-foot" id="metric-arrecadacao-foot">R$ 0,00 confirmados</span>
+        </article>
+
+        <article class="kpi-card kpi-highlight" id="kpi-card-free">
+          <span class="kpi-label">Vagas Livres p/ Acompanhantes</span>
+          <strong class="kpi-value" id="metric-vagas-livres">7</strong>
+          <span class="kpi-foot" id="metric-vagas-livres-foot">Disponíveis agora</span>
+        </article>
+      </div>
+
+      <!-- Barra de Ocupação das 35 Vagas -->
+      <div class="occupancy-card">
+        <div class="occupancy-header">
+          <span class="occupancy-title">Distribuição das 35 vagas</span>
+          <span class="occupancy-summary" id="occupancy-summary-text">28 / 35 ocupadas ou reservadas · 7 livres</span>
+        </div>
+        <div class="occupancy-bar" role="progressbar" aria-valuemin="0" aria-valuemax="35" aria-valuenow="28" id="occupancy-bar">
+          <div class="bar-seg seg-confirmed" id="bar-seg-confirmed" style="width: 0%"></div>
+          <div class="bar-seg seg-unanswered" id="bar-seg-unanswered" style="width: 80%"></div>
+          <div class="bar-seg seg-paid" id="bar-seg-paid" style="width: 0%"></div>
+          <div class="bar-seg seg-free" id="bar-seg-free" style="width: 20%"></div>
+        </div>
+        <div class="occupancy-legend">
+          <span class="legend-item"><i class="dot dot-green"></i> Colegas &ldquo;Vou&rdquo;</span>
+          <span class="legend-item"><i class="dot dot-yellow"></i> Sem resposta (reservadas)</span>
+          <span class="legend-item"><i class="dot dot-blue"></i> Acompanhantes pagos</span>
+          <span class="legend-item"><i class="dot dot-free"></i> Vagas livres</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VISÃO 1: ÁREA DO COLEGA                                          -->
+    <!-- ================================================================ -->
+    <section id="panel-colleague" class="view-panel" aria-label="Área do Colega">
+      <!-- Estado A: Identificação por E-mail Institucional -->
+      <div id="colleague-login-view" class="colleague-grid">
+        <div class="card card-elevated">
+          <div class="card-header">
+            <h3>Identificação Institucional</h3>
+            <p>
+              Informe seu e-mail institucional cadastrado na lista dos 28 colegas da equipe SUTI para confirmar sua presença em seu próprio nome.
+            </p>
+          </div>
+
+          <form id="colleague-email-form" class="form-stack" novalidate>
+            <div class="form-group">
+              <label for="colleague-email-input">E-mail institucional</label>
+              <input
+                type="email"
+                id="colleague-email-input"
+                name="email"
+                placeholder="Ex.: ana.silva@suti.gov.br"
+                autocomplete="email"
+                required
+              />
+              <small class="field-hint" id="colleague-auth-mode-hint">
+                Validação estrita contra a lista oficial dos 28 colegas cadastrados.
+              </small>
+            </div>
+
+            <div class="alert alert-danger is-hidden" id="colleague-login-error" role="alert"></div>
+
+            <button type="submit" class="btn btn-primary btn-lg" id="btn-colleague-continue">
+              Continuar com meu e-mail
+            </button>
+          </form>
+
+          <!-- Passo OTP (exibido quando backend GAS com OTP por e-mail está ativo) -->
+          <form id="colleague-otp-form" class="form-stack is-hidden" novalidate>
+            <div class="alert alert-info">
+              Enviamos um código de 6 dígitos para <strong id="otp-target-email"></strong>. Digite o código abaixo para validar sua sessão.
+            </div>
+            <div class="form-group">
+              <label for="colleague-otp-input">Código de verificação (OTP)</label>
+              <input
+                type="text"
+                id="colleague-otp-input"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                required
+              />
+            </div>
+            <div class="alert alert-danger is-hidden" id="colleague-otp-error" role="alert"></div>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary" id="btn-verify-otp">Validar código</button>
+              <button type="button" class="btn btn-ghost" id="btn-back-to-email">Trocar e-mail</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Cartão Informativo de Regras Transparentes -->
+        <aside class="card card-soft">
+          <h3>Como funcionam as vagas</h3>
+          <ul class="rules-list">
+            <li>
+              <span class="rule-badge badge-green">Prioridade</span>
+              <div>
+                <strong>28 colegas isentos:</strong> sua vaga já nasce reservada automaticamente, sem custo.
+              </div>
+            </li>
+            <li>
+              <span class="rule-badge badge-blue">Dinâmico</span>
+              <div>
+                <strong>Desistência libera vaga:</strong> se um colega registrar <em>&ldquo;Não vou&rdquo;</em>, a vaga dele é liberada imediatamente (+1 vaga para acompanhante).
+              </div>
+            </li>
+            <li>
+              <span class="rule-badge badge-yellow">Pix R$ 45</span>
+              <div>
+                <strong>Acompanhante (máx. 1):</strong> gere o Pix Copia e Cola com seu identificador exclusivo (<code>FESTA01</code>–<code>FESTA28</code>) e anexe o comprovante.
+              </div>
+            </li>
+            <li>
+              <span class="rule-badge badge-red">Limite 35</span>
+              <div>
+                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida quando o organizador confirmar o status <strong>Pago</strong>. Sem vagas livres no momento, o pedido fica na <strong>Fila de Espera</strong>.
+              </div>
+            </li>
+          </ul>
+        </aside>
+      </div>
+
+      <!-- Estado B: Formulário de Confirmação do Colega Identificado -->
+      <div id="colleague-rsvp-view" class="is-hidden">
+        <div class="card card-elevated rsvp-card">
+          <div class="colleague-identity-bar">
+            <div class="identity-info">
+              <div class="identity-avatar" id="colleague-avatar" aria-hidden="true">AS</div>
+              <div>
+                <div class="identity-name-row">
+                  <h3 id="colleague-display-name">Nome do Colega</h3>
+                  <span class="mono-pill" id="colleague-txid-badge">FESTA01</span>
+                </div>
+                <p class="identity-email" id="colleague-display-email">colega@suti.gov.br</p>
+              </div>
+            </div>
+            <div class="identity-actions">
+              <span class="status-badge" id="colleague-current-status-badge">Sem resposta</span>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-colleague-logout">
+                Trocar colega
+              </button>
+            </div>
+          </div>
+
+          <form id="colleague-rsvp-form" class="form-stack" novalidate>
+            <!-- Escolha de Presença -->
+            <fieldset class="choice-fieldset">
+              <legend>Você vai participar da confraternização?</legend>
+              <div class="attendance-options">
+                <label class="choice-card choice-green" for="rsvp-attendance-yes">
+                  <input type="radio" name="attendance" id="rsvp-attendance-yes" value="vou" />
+                  <span class="choice-content">
+                    <span class="choice-title">Sim, eu vou!</span>
+                    <span class="choice-desc">Vaga prioritária confirmada (isento de pagamento)</span>
+                  </span>
+                </label>
+
+                <label class="choice-card choice-red" for="rsvp-attendance-no">
+                  <input type="radio" name="attendance" id="rsvp-attendance-no" value="nao_vou" />
+                  <span class="choice-content">
+                    <span class="choice-title">Não vou</span>
+                    <span class="choice-desc">Libera automaticamente +1 vaga para acompanhante pago</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Bloco de Acompanhante (exibido apenas se "Vou") -->
+            <div id="companion-section" class="companion-section is-hidden">
+              <fieldset class="choice-fieldset">
+                <legend>Deseja levar acompanhante? (R$ 45,00 · máximo 1)</legend>
+                <div class="companion-count-options">
+                  <label class="radio-pill" for="companion-count-0">
+                    <input type="radio" name="companionCount" id="companion-count-0" value="0" checked />
+                    <span><strong>0</strong> — Vou sozinho(a)</span>
+                  </label>
+                  <label class="radio-pill" for="companion-count-1">
+                    <input type="radio" name="companionCount" id="companion-count-1" value="1" />
+                    <span><strong>1</strong> — Levar 1 acompanhante (R$ 45,00)</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <!-- Detalhes do Acompanhante + Pix + Comprovante -->
+              <div id="companion-details-block" class="companion-details is-hidden">
+                <div class="alert" id="companion-dynamic-status-banner" role="status"></div>
+
+                <div class="form-group">
+                  <label for="companion-name-input">Nome completo do acompanhante *</label>
+                  <input
+                    type="text"
+                    id="companion-name-input"
+                    name="companionName"
+                    placeholder="Digite o nome completo do acompanhante"
+                    maxlength="120"
+                  />
+                </div>
+
+                <!-- Bloco Pix Copia e Cola (BR Code BACEN) -->
+                <div class="pix-box" id="pix-payment-box">
+                  <div class="pix-box-header">
+                    <div>
+                      <h4>Pagamento via Pix — R$ 45,00</h4>
+                      <p>Padrão BR Code (Banco Central) com identificador exclusivo do seu cadastro.</p>
+                    </div>
+                    <span class="mono-pill mono-pill-lg" id="pix-txid-display">FESTA01</span>
+                  </div>
+
+                  <div class="alert alert-warning is-hidden" id="pix-missing-key-warning">
+                    A Chave Pix ainda não foi configurada pelo organizador. Solicite o cadastro no Modo Organizador antes de efetuar o pagamento.
+                  </div>
+
+                  <div class="pix-content-grid" id="pix-generated-content">
+                    <div class="pix-qr-column">
+                      <div class="pix-qr-frame" id="pix-qr-container" aria-label="QR Code Pix"></div>
+                      <span class="pix-qr-caption">Escaneie no app do banco</span>
+                    </div>
+
+                    <div class="pix-details-column">
+                      <dl class="pix-meta-list">
+                        <div>
+                          <dt>Recebedor</dt>
+                          <dd id="pix-meta-receiver">EQUIPE SUTI</dd>
+                        </div>
+                        <div>
+                          <dt>Cidade</dt>
+                          <dd id="pix-meta-city">CUIABA</dd>
+                        </div>
+                        <div>
+                          <dt>Chave Pix</dt>
+                          <dd id="pix-meta-key" class="mono-text">—</dd>
+                        </div>
+                        <div>
+                          <dt>Valor / TxID</dt>
+                          <dd><strong>R$ 45,00</strong> · <code id="pix-meta-txid">FESTA01</code></dd>
+                        </div>
+                      </dl>
+
+                      <div class="form-group pix-code-group">
+                        <label for="pix-payload-output">Pix Copia e Cola (EMV / CRC16-CCITT)</label>
+                        <textarea
+                          id="pix-payload-output"
+                          rows="3"
+                          readonly
+                          aria-label="Código Pix Copia e Cola"
+                        ></textarea>
+                      </div>
+
+                      <div class="btn-row">
+                        <button type="button" class="btn btn-primary" id="btn-copy-pix">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                          </svg>
+                          <span id="btn-copy-pix-label">Copiar Código Pix</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Anexo Obrigatório do Comprovante -->
+                <div class="receipt-upload-box" id="receipt-upload-box">
+                  <div class="receipt-upload-header">
+                    <label for="receipt-file-input">Comprovante de pagamento Pix (Imagem ou PDF) *</label>
+                    <span class="required-chip">Obrigatório</span>
+                  </div>
+
+                  <div class="dropzone" id="receipt-dropzone">
+                    <input
+                      type="file"
+                      id="receipt-file-input"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                    />
+                    <div class="dropzone-copy">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                      </svg>
+                      <span><strong>Clique para anexar</strong> ou arraste o comprovante (PNG, JPG, WebP ou PDF)</span>
+                    </div>
+                  </div>
+
+                  <div class="receipt-attached-bar is-hidden" id="receipt-attached-bar">
+                    <div class="receipt-file-meta">
+                      <span class="receipt-file-icon" aria-hidden="true">✓</span>
+                      <div>
+                        <strong id="receipt-file-name">comprovante.png</strong>
+                        <small id="receipt-file-size">120 KB</small>
+                      </div>
+                    </div>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn-outline btn-sm" id="btn-preview-my-receipt">
+                        Visualizar
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-my-receipt">
+                        Remover
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="alert alert-danger is-hidden" id="colleague-rsvp-error" role="alert"></div>
+
+            <div class="form-footer-actions">
+              <button type="submit" class="btn btn-primary btn-lg" id="btn-save-rsvp">
+                Salvar Confirmação
+              </button>
+              <span class="saved-timestamp" id="colleague-last-updated"></span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VISÃO 2: MODO ORGANIZADOR                                        -->
+    <!-- ================================================================ -->
+    <section id="panel-organizer" class="view-panel is-hidden" aria-label="Modo Organizador">
+      <!-- Tela de Bloqueio por PIN -->
+      <div id="organizer-lock-view" class="lock-card-wrapper">
+        <div class="card card-elevated lock-card">
+          <div class="lock-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          </div>
+          <h3>Acesso ao Modo Organizador</h3>
+          <p>Digite o PIN do organizador para gerenciar pagamentos, editar os 28 colegas, configurar o Pix e exportar dados.</p>
+
+          <form id="organizer-pin-form" class="form-stack" novalidate>
+            <div class="form-group">
+              <label for="organizer-pin-input">PIN do Organizador</label>
+              <input
+                type="password"
+                id="organizer-pin-input"
+                inputmode="numeric"
+                placeholder="Digite o PIN (padrão: 1234)"
+                autocomplete="current-password"
+                required
+              />
+            </div>
+            <div class="alert alert-danger is-hidden" id="organizer-pin-error" role="alert"></div>
+            <button type="submit" class="btn btn-primary btn-lg" id="btn-unlock-organizer">
+              Desbloquear Painel
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Painel Desbloqueado do Organizador -->
+      <div id="organizer-unlocked-view" class="is-hidden">
+        <div class="organizer-toolbar">
+          <div class="subnav-tabs" role="tablist" aria-label="Seções do organizador">
+            <button type="button" class="subnav-tab is-active" id="org-tab-guests" data-org-tab="guests" role="tab" aria-selected="true">
+              Convidados (28)
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-directory" data-org-tab="directory" role="tab" aria-selected="false">
+              Editar 28 Colegas
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-settings" data-org-tab="settings" role="tab" aria-selected="false">
+              Pix &amp; Configurações
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-export" data-org-tab="export" role="tab" aria-selected="false">
+              Exportar / Importar
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-lock-organizer">
+            Bloquear
+          </button>
+        </div>
+
+        <!-- SUB-ABA 1: TABELA DE CONVIDADOS E VALIDAÇÃO DE PAGAMENTO -->
+        <div id="org-panel-guests" class="org-subpanel">
+          <div class="card card-elevated">
+            <div class="table-controls">
+              <div class="search-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"/>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input
+                  type="search"
+                  id="org-search-input"
+                  placeholder="Buscar nome, e-mail, acompanhante ou FESTA01..."
+                  aria-label="Buscar convidados"
+                />
+              </div>
+
+              <div class="filter-pills" id="org-filter-pills" role="group" aria-label="Filtrar por status">
+                <button type="button" class="filter-pill is-active" data-filter="all">Todos</button>
+                <button type="button" class="filter-pill" data-filter="vou">Vou</button>
+                <button type="button" class="filter-pill" data-filter="nao_vou">Não vou</button>
+                <button type="button" class="filter-pill" data-filter="sem_resposta">Sem resposta</button>
+                <button type="button" class="filter-pill" data-filter="aguardando_pagamento">Aguardando Pgto</button>
+                <button type="button" class="filter-pill" data-filter="pago">Pagos</button>
+                <button type="button" class="filter-pill" data-filter="fila_de_espera">Fila de Espera</button>
+              </div>
+            </div>
+
+            <div class="table-meta-bar">
+              <span id="org-table-count">Exibindo 28 de 28 colegas</span>
+              <span id="org-capacity-guard-note"></span>
+            </div>
+
+            <div class="table-scroll">
+              <table class="guests-table" id="org-guests-table">
+                <thead>
+                  <tr>
+                    <th>TxID</th>
+                    <th>Colega &amp; E-mail Institucional</th>
+                    <th>Presença</th>
+                    <th>Acompanhante</th>
+                    <th>Status Acomp.</th>
+                    <th>Comprovante</th>
+                    <th class="col-actions">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="org-guests-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 2: EDITAR LISTA DOS 28 COLEGAS -->
+        <div id="org-panel-directory" class="org-subpanel is-hidden">
+          <div class="card card-elevated">
+            <div class="card-header-row">
+              <div>
+                <h3>Lista Oficial dos 28 Colegas SUTI</h3>
+                <p>Edite nomes e e-mails institucionais diretamente. Os identificadores <code>FESTA01</code> a <code>FESTA28</code> são mantidos automaticamente.</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-bulk-import">
+                Importação rápida em lote
+              </button>
+            </div>
+
+            <!-- Importação em lote colada do Excel/CSV -->
+            <div id="bulk-import-drawer" class="bulk-drawer is-hidden">
+              <label for="bulk-colleagues-textarea">
+                Cole até 28 linhas no formato <code>Nome Completo; email@instituicao.gov.br</code> (ou copie direto de 2 colunas do Excel):
+              </label>
+              <textarea
+                id="bulk-colleagues-textarea"
+                rows="6"
+                placeholder="Ana Paula Silva; ana.silva@suti.gov.br&#10;Bruno Henrique Costa; bruno.costa@suti.gov.br"
+              ></textarea>
+              <div class="alert alert-danger is-hidden" id="bulk-import-error" role="alert"></div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-apply-bulk-import">
+                  Preencher campos abaixo
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-bulk-import">
+                  Fechar
+                </button>
+              </div>
+            </div>
+
+            <form id="org-directory-form">
+              <div class="alert alert-danger is-hidden" id="org-directory-error" role="alert"></div>
+              <div class="directory-list" id="org-directory-list"></div>
+              <div class="form-footer-actions">
+                <button type="submit" class="btn btn-primary" id="btn-save-directory">
+                  Salvar Lista dos 28 Colegas
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 3: CONFIGURAÇÕES DO PIX, EVENTO, PIN E GOOGLE APPS SCRIPT -->
+        <div id="org-panel-settings" class="org-subpanel is-hidden">
+          <div class="settings-grid">
+            <!-- Cartão Pix -->
+            <form class="card card-elevated form-stack" id="org-pix-settings-form" novalidate>
+              <div class="card-header">
+                <h3>Configuração do Pix (BR Code / BACEN)</h3>
+                <p>Esses dados são usados para gerar o QR Code e Pix Copia e Cola de R$ 45,00 para cada acompanhante.</p>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-pix-key">Chave Pix do Recebedor *</label>
+                <input type="text" id="cfg-pix-key" placeholder="CPF, CNPJ, e-mail, +5565... ou chave aleatória" maxlength="77" required />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-pix-name">Nome do Recebedor (sem acentos, máx. 25 caracteres)</label>
+                <input type="text" id="cfg-pix-name" maxlength="40" placeholder="EQUIPE SUTI" />
+                <small class="field-hint">Normalizado no BR Code: <code id="cfg-pix-name-preview">EQUIPE SUTI</code> (<span id="cfg-pix-name-len">11</span>/25)</small>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-pix-city">Cidade do Recebedor (sem acentos, máx. 15 caracteres)</label>
+                <input type="text" id="cfg-pix-city" maxlength="30" placeholder="CUIABA" />
+                <small class="field-hint">Normalizado no BR Code: <code id="cfg-pix-city-preview">CUIABA</code> (<span id="cfg-pix-city-len">6</span>/15)</small>
+              </div>
+
+              <div class="pix-test-preview" id="cfg-pix-test-preview"></div>
+
+              <button type="submit" class="btn btn-primary" id="btn-save-pix-settings">
+                Salvar Configurações do Pix
+              </button>
+            </form>
+
+            <!-- Cartão Evento & PIN -->
+            <form class="card card-elevated form-stack" id="org-event-settings-form" novalidate>
+              <div class="card-header">
+                <h3>Dados da Festa &amp; Segurança</h3>
+                <p>Personalize o cabeçalho do convite e o PIN de acesso ao Modo Organizador.</p>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-title">Título do Evento</label>
+                <input type="text" id="cfg-event-title" maxlength="80" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-subtitle">Subtítulo</label>
+                <input type="text" id="cfg-event-subtitle" maxlength="120" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-date">Data e Horário</label>
+                <input type="text" id="cfg-event-date" maxlength="80" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-location">Local</label>
+                <input type="text" id="cfg-event-location" maxlength="100" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-organizer-pin">Novo PIN do Organizador (4 a 12 dígitos)</label>
+                <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="12" placeholder="Padrão: 1234" />
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="btn-save-event-settings">
+                Salvar Dados e PIN
+              </button>
+            </form>
+
+            <!-- Cartão Persistência Compartilhada (Google Apps Script) -->
+            <form class="card card-elevated form-stack settings-full-width" id="org-backend-settings-form" novalidate>
+              <div class="card-header">
+                <h3>Compartilhamento em Tempo Real (Google Apps Script + Sheets/Drive)</h3>
+                <p>
+                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colegas, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
+                </p>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-backend-url">URL do Web App (Google Apps Script)</label>
+                <input type="url" id="cfg-backend-url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+
+              <label class="checkbox-row" for="cfg-require-otp">
+                <input type="checkbox" id="cfg-require-otp" />
+                <span>Exigir verificação por código OTP enviado ao e-mail institucional (requer URL do Google Apps Script ativa)</span>
+              </label>
+
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary" id="btn-save-backend-settings">
+                  Salvar Integração
+                </button>
+                <button type="button" class="btn btn-outline" id="btn-sync-from-backend">
+                  Sincronizar da Planilha Agora
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 4: EXPORTAR, IMPORTAR E RESTAURAR -->
+        <div id="org-panel-export" class="org-subpanel is-hidden">
+          <div class="export-grid">
+            <article class="card card-elevated export-card">
+              <h3>Exportar Planilha (CSV)</h3>
+              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colegas, presença, acompanhante, TxID Pix, status e comprovante.</p>
+              <button type="button" class="btn btn-primary" id="btn-export-csv">
+                Baixar CSV (.csv)
+              </button>
+            </article>
+
+            <article class="card card-elevated export-card">
+              <h3>Exportar Backup Completo (JSON)</h3>
+              <p>Salva todos os dados, configurações do Pix, lista de 28 colegas e comprovantes anexados em um arquivo JSON portátil.</p>
+              <button type="button" class="btn btn-primary" id="btn-export-json">
+                Baixar JSON (.json)
+              </button>
+            </article>
+
+            <article class="card card-elevated export-card">
+              <h3>Importar Backup (JSON)</h3>
+              <p>Restaura um backup JSON previamente exportado. O sistema valida os 28 registros e bloqueia arquivos que excedam 35 vagas.</p>
+              <input type="file" id="import-json-input" accept="application/json,.json" class="sr-only" />
+              <button type="button" class="btn btn-outline" id="btn-import-json">
+                Selecionar arquivo JSON
+              </button>
+            </article>
+
+            <article class="card card-elevated export-card export-card-danger">
+              <h3>Reiniciar Lista (Estado Inicial)</h3>
+              <p>Zera todas as confirmações e comprovantes salvos localmente, retornando para 28 colegas sem resposta e 7 vagas livres.</p>
+              <button type="button" class="btn btn-danger-outline" id="btn-reset-state">
+                Restaurar Estado Inicial
+              </button>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Confraternização da Equipe SUTI · Controle de Vagas (35 vagas · 28 colegas isentos · R$ 45,00 acompanhante)</span>
+      <span id="footer-version">Padrão Pix BR Code EMV / CRC16-CCITT</span>
+    </div>
+  </footer>
+
+  <!-- Modal: Visualizar Comprovante -->
+  <div class="modal-backdrop is-hidden" id="receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="receipt-modal-title">Comprovante de Pagamento</h3>
+        <button type="button" class="icon-btn" id="btn-close-receipt-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+      <div class="modal-body" id="receipt-modal-body"></div>
+      <div class="modal-footer">
+        <a id="receipt-modal-download" class="btn btn-primary" download>Baixar Comprovante</a>
+        <button type="button" class="btn btn-ghost" id="btn-close-receipt-modal-footer">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edição Rápida pelo Organizador -->
+  <div class="modal-backdrop is-hidden" id="edit-guest-modal" role="dialog" aria-modal="true" aria-labelledby="edit-guest-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="edit-guest-modal-title">Editar Registro do Colega</h3>
+        <button type="button" class="icon-btn" id="btn-close-edit-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+      <form id="org-edit-guest-form" class="modal-body form-stack" novalidate>
+        <input type="hidden" id="edit-guest-id" />
+        <div class="edit-guest-summary" id="edit-guest-summary"></div>
+
+        <div class="form-group">
+          <label for="edit-guest-attendance">Presença do Colega</label>
+          <select id="edit-guest-attendance">
+            <option value="sem_resposta">Sem resposta (vaga reservada)</option>
+            <option value="vou">Vou (confirmado — isento)</option>
+            <option value="nao_vou">Não vou (libera +1 vaga)</option>
+          </select>
+        </div>
+
+        <div id="edit-guest-companion-fields" class="form-stack">
+          <div class="form-group">
+            <label for="edit-guest-has-companion">Acompanhante (R$ 45,00)</label>
+            <select id="edit-guest-has-companion">
+              <option value="0">0 — Sem acompanhante</option>
+              <option value="1">1 — Com acompanhante</option>
+            </select>
+          </div>
+          <div class="form-group" id="edit-guest-companion-name-group">
+            <label for="edit-guest-companion-name">Nome Completo do Acompanhante</label>
+            <input type="text" id="edit-guest-companion-name" maxlength="120" />
+          </div>
+        </div>
+
+        <div class="alert alert-danger is-hidden" id="edit-guest-error" role="alert"></div>
+
+        <div class="modal-footer-inline">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-edit-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-edit-modal">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Container de Notificações (Toasts) -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+(() => {
+  "use strict";
+
+// === src/js/constants.js ===
+/**
+ * Constantes e dados iniciais da Confraternização da Equipe SUTI.
+ */
+
+const MAX_CAPACITY = 35;
+const COLLEAGUE_COUNT = 28;
+const COMPANION_PRICE = 45.0;
+const DEFAULT_ORGANIZER_PIN = '1234';
+const STORAGE_KEY = 'suti_confraternizacao_state_v1';
+const SESSION_STORAGE_KEY = 'suti_confraternizacao_session_v1';
+
+const ATTENDANCE = Object.freeze({
+  UNANSWERED: 'sem_resposta',
+  YES: 'vou',
+  NO: 'nao_vou',
+});
+
+const COMPANION_STATUS = Object.freeze({
+  NONE: 'sem_acompanhante',
+  AWAITING_PAYMENT: 'aguardando_pagamento',
+  PAID: 'pago',
+  WAITLIST: 'fila_de_espera',
+});
+
+/**
+ * Formata o TxID único e curto de cada colega: FESTA01 .. FESTA28.
+ * @param {number} index - Número de 1 a 28
+ * @returns {string}
+ */
+function formatTxId(index) {
+  return `FESTA${String(index).padStart(2, '0')}`;
+}
+
+/**
+ * Lista pré-cadastrada editável dos 28 colegas prioritários e isentos da equipe SUTI.
+ * O organizador pode editar nomes e e-mails institucionais diretamente no Modo Organizador.
+ */
+const DEFAULT_COLLEAGUES_SEED = [
+  { id: 1, name: 'Ana Paula Silva', email: 'ana.silva@suti.gov.br' },
+  { id: 2, name: 'Bruno Henrique Costa', email: 'bruno.costa@suti.gov.br' },
+  { id: 3, name: 'Camila Ferreira Souza', email: 'camila.souza@suti.gov.br' },
+  { id: 4, name: 'Daniel Augusto Lima', email: 'daniel.lima@suti.gov.br' },
+  { id: 5, name: 'Eduarda Martins Rocha', email: 'eduarda.rocha@suti.gov.br' },
+  { id: 6, name: 'Felipe Almeida Santos', email: 'felipe.santos@suti.gov.br' },
+  { id: 7, name: 'Gabriela Oliveira Pereira', email: 'gabriela.pereira@suti.gov.br' },
+  { id: 8, name: 'Henrique Carvalho Gomes', email: 'henrique.gomes@suti.gov.br' },
+  { id: 9, name: 'Isabela Ribeiro Mendes', email: 'isabela.mendes@suti.gov.br' },
+  { id: 10, name: 'João Pedro Araújo', email: 'joao.araujo@suti.gov.br' },
+  { id: 11, name: 'Karina Nascimento Dias', email: 'karina.dias@suti.gov.br' },
+  { id: 12, name: 'Lucas Rodrigues Barbosa', email: 'lucas.barbosa@suti.gov.br' },
+  { id: 13, name: 'Mariana Teixeira Cardoso', email: 'mariana.cardoso@suti.gov.br' },
+  { id: 14, name: 'Nathan Vieira Correia', email: 'nathan.correia@suti.gov.br' },
+  { id: 15, name: 'Olívia Castro Moreira', email: 'olivia.moreira@suti.gov.br' },
+  { id: 16, name: 'Paulo César Nogueira', email: 'paulo.nogueira@suti.gov.br' },
+  { id: 17, name: 'Rafaela Duarte Azevedo', email: 'rafaela.azevedo@suti.gov.br' },
+  { id: 18, name: 'Rodrigo Monteiro Freitas', email: 'rodrigo.freitas@suti.gov.br' },
+  { id: 19, name: 'Sabrina Lopes Cavalcanti', email: 'sabrina.cavalcanti@suti.gov.br' },
+  { id: 20, name: 'Thiago Borges Pinto', email: 'thiago.pinto@suti.gov.br' },
+  { id: 21, name: 'Vanessa Rezende Moura', email: 'vanessa.moura@suti.gov.br' },
+  { id: 22, name: 'Vinícius Andrade Farias', email: 'vinicius.farias@suti.gov.br' },
+  { id: 23, name: 'Wagner Peixoto Batista', email: 'wagner.batista@suti.gov.br' },
+  { id: 24, name: 'Yasmin Queiroz Tavares', email: 'yasmin.tavares@suti.gov.br' },
+  { id: 25, name: 'André Luiz Siqueira', email: 'andre.siqueira@suti.gov.br' },
+  { id: 26, name: 'Beatriz Fonseca Aguiar', email: 'beatriz.aguiar@suti.gov.br' },
+  { id: 27, name: 'Carlos Eduardo Ramos', email: 'carlos.ramos@suti.gov.br' },
+  { id: 28, name: 'Débora Santana Machado', email: 'debora.machado@suti.gov.br' },
+];
+
+const DEFAULT_CONFIG = Object.freeze({
+  eventTitle: 'Confraternização da Equipe SUTI',
+  eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
+  eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
+  eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+  organizerPin: DEFAULT_ORGANIZER_PIN,
+  pixKey: 'confraternizacao.suti@exemplo.gov.br',
+  pixReceiverName: 'EQUIPE SUTI',
+  pixReceiverCity: 'CUIABA',
+  backendUrl: '',
+  requireEmailOtp: false,
+});
+
+/**
+ * Cria um objeto de estado inicial limpo com os 28 colegas sem resposta
+ * (28 vagas reservadas + 7 vagas livres iniciais para acompanhantes = 35).
+ */
+function createInitialState() {
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    config: { ...DEFAULT_CONFIG },
+    colleagues: DEFAULT_COLLEAGUES_SEED.map((item) => ({
+      id: item.id,
+      txId: formatTxId(item.id),
+      name: item.name,
+      email: item.email,
+      attendance: ATTENDANCE.UNANSWERED,
+      hasCompanion: false,
+      companionName: '',
+      companionPaid: false,
+      companionRequestedAt: null,
+      receipt: null,
+      updatedAt: null,
+    })),
+  };
+}
+
+
+// === src/js/pix.js ===
+/**
+ * Gerador e validador de Pix Copia e Cola (BR Code estático — padrão EMV / Banco Central do Brasil).
+ * Inclui normalização de caracteres ASCII, TxID curto (FESTA01..FESTA28) e cálculo CRC16-CCITT (0x1021).
+ */
+
+
+/**
+ * Remove acentos, caracteres especiais fora do padrão ASCII alfanumérico/espaço,
+ * converte para maiúsculas e limita ao tamanho máximo exigido pelo BACEN.
+ *
+ * @param {string} value
+ * @param {number} maxLength
+ * @returns {string}
+ */
+function normalizePixText(value, maxLength) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase()
+    .slice(0, maxLength)
+    .trim();
+}
+
+/**
+ * Normaliza o TxID para conter apenas caracteres alfanuméricos [A-Za-z0-9] (máx. 25 chars).
+ * @param {string} txId
+ * @returns {string}
+ */
+function normalizeTxId(txId) {
+  const cleaned = String(txId || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 25);
+  return cleaned || '***';
+}
+
+/**
+ * Monta um campo EMV no formato ID (2 dígitos) + Tamanho (2 dígitos) + Valor.
+ * @param {string} id
+ * @param {string} value
+ * @returns {string}
+ */
+function formatEmvField(id, value) {
+  const strValue = String(value);
+  const byteLength = new TextEncoder().encode(strValue).length;
+  if (byteLength > 99) {
+    throw new Error(`Campo EMV ${id} excede 99 bytes (${byteLength}).`);
+  }
+  const lengthStr = String(byteLength).padStart(2, '0');
+  return `${id}${lengthStr}${strValue}`;
+}
+
+/**
+ * Calcula CRC16-CCITT (polinômio 0x1021, valor inicial 0xFFFF, sem reflexão e sem XOR final),
+ * conforme especificação EMVCo / Banco Central do Brasil para Pix BR Code.
+ *
+ * @param {string} payload - String completa até "6304" inclusive.
+ * @returns {string} 4 dígitos hexadecimais em maiúsculas.
+ */
+function crc16ccitt(payload) {
+  const bytes = new TextEncoder().encode(payload);
+  let crc = 0xFFFF;
+
+  for (let i = 0; i < bytes.length; i += 1) {
+    crc ^= bytes[i] << 8;
+    for (let bit = 0; bit < 8; bit += 1) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+      } else {
+        crc = (crc << 1) & 0xFFFF;
+      }
+    }
+  }
+
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+/**
+ * Gera payload Pix Copia e Cola (BR Code estático válido) com valor padrão R$ 45,00.
+ *
+ * @param {object} params
+ * @param {string} params.pixKey - Chave Pix do recebedor (CPF, CNPJ, e-mail, telefone ou EVP)
+ * @param {string} params.receiverName - Nome do recebedor (normalizado, máx. 25 chars)
+ * @param {string} params.receiverCity - Cidade do recebedor (normalizada, máx. 15 chars, padrão CUIABA)
+ * @param {string} params.txId - Identificador único (ex.: FESTA01..FESTA28)
+ * @param {number} [params.amount=45] - Valor da transação em reais
+ * @returns {{ payload: string, normalizedName: string, normalizedCity: string, normalizedTxId: string, amountFormatted: string, crc: string }}
+ */
+function generatePixBrCode({
+  pixKey,
+  receiverName,
+  receiverCity,
+  txId,
+  amount = COMPANION_PRICE,
+}) {
+  const cleanKey = String(pixKey || '').trim();
+  if (!cleanKey) {
+    throw new Error('Chave Pix não configurada. Solicite ao organizador o cadastro da Chave Pix.');
+  }
+  if (cleanKey.length > 77) {
+    throw new Error('A Chave Pix excede o limite de 77 caracteres do padrão BR Code.');
+  }
+
+  const normalizedName = normalizePixText(receiverName, 25) || 'EQUIPE SUTI';
+  const normalizedCity = normalizePixText(receiverCity, 15) || 'CUIABA';
+  const normalizedTxId = normalizeTxId(txId);
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw new Error('Valor do Pix inválido.');
+  }
+  const amountFormatted = numericAmount.toFixed(2);
+
+  // 00: Payload Format Indicator = "01"
+  const field00 = formatEmvField('00', '01');
+
+  // 26: Merchant Account Information (GUI br.gov.bcb.pix + Chave Pix)
+  const merchantAccountInfo =
+    formatEmvField('00', 'br.gov.bcb.pix') +
+    formatEmvField('01', cleanKey);
+  const field26 = formatEmvField('26', merchantAccountInfo);
+
+  // 52: Merchant Category Code = "0000"
+  const field52 = formatEmvField('52', '0000');
+
+  // 53: Transaction Currency = "986" (BRL)
+  const field53 = formatEmvField('53', '986');
+
+  // 54: Transaction Amount = "45.00"
+  const field54 = formatEmvField('54', amountFormatted);
+
+  // 58: Country Code = "BR"
+  const field58 = formatEmvField('58', 'BR');
+
+  // 59: Merchant Name (máx. 25 chars sem acentos)
+  const field59 = formatEmvField('59', normalizedName);
+
+  // 60: Merchant City (máx. 15 chars sem acentos)
+  const field60 = formatEmvField('60', normalizedCity);
+
+  // 62: Additional Data Field Template -> 05: Reference Label (TxID)
+  const additionalData = formatEmvField('05', normalizedTxId);
+  const field62 = formatEmvField('62', additionalData);
+
+  // 63: CRC16 (cabeçalho "6304" incluído no cálculo)
+  const payloadWithoutCrc =
+    field00 +
+    field26 +
+    field52 +
+    field53 +
+    field54 +
+    field58 +
+    field59 +
+    field60 +
+    field62 +
+    '6304';
+
+  const crc = crc16ccitt(payloadWithoutCrc);
+  const payload = payloadWithoutCrc + crc;
+
+  return {
+    payload,
+    normalizedName,
+    normalizedCity,
+    normalizedTxId,
+    amountFormatted,
+    crc,
+  };
+}
+
+/**
+ * Valida a integridade de um payload BR Code (estrutura TLV + CRC16-CCITT).
+ * @param {string} payload
+ * @returns {{ valid: boolean, fields: Record<string, string>, error?: string }}
+ */
+function validatePixBrCode(payload) {
+  const str = String(payload || '').trim();
+  if (str.length < 12) {
+    return { valid: false, fields: {}, error: 'Payload muito curto.' };
+  }
+
+  const fields = {};
+  let pos = 0;
+
+  while (pos < str.length) {
+    if (pos + 4 > str.length) {
+      return { valid: false, fields, error: `Cabeçalho TLV truncado na posição ${pos}.` };
+    }
+    const id = str.slice(pos, pos + 2);
+    const lenStr = str.slice(pos + 2, pos + 4);
+    if (!/^\d{2}$/.test(lenStr)) {
+      return { valid: false, fields, error: `Tamanho inválido no campo ${id}.` };
+    }
+    const len = parseInt(lenStr, 10);
+    const startVal = pos + 4;
+    const endVal = startVal + len;
+    if (endVal > str.length) {
+      return { valid: false, fields, error: `Valor truncado no campo ${id}.` };
+    }
+    fields[id] = str.slice(startVal, endVal);
+    pos = endVal;
+  }
+
+  if (!fields['63'] || fields['63'].length !== 4) {
+    return { valid: false, fields, error: 'Campo CRC16 (63) ausente ou inválido.' };
+  }
+
+  const expectedCrc = crc16ccitt(str.slice(0, -4));
+  if (fields['63'] !== expectedCrc) {
+    return {
+      valid: false,
+      fields,
+      error: `CRC16 inválido: esperado ${expectedCrc}, recebido ${fields['63']}.`,
+    };
+  }
+
+  return { valid: true, fields };
+}
+
+
+// === src/js/business.js ===
+/**
+ * Regras de negócio puras da Confraternização da Equipe SUTI.
+ * Garante invariantes de capacidade (máximo 35 vagas), liberação dinâmica por desistências,
+ * efetivação de acompanhantes apenas após pagamento confirmado ("Pago") e cálculo de fila de espera.
+ */
+
+
+/**
+ * Normaliza um e-mail para comparação estrita (minúsculas e sem espaços nas pontas).
+ * @param {string} email
+ * @returns {string}
+ */
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+/**
+ * Calcula todos os indicadores do painel em tempo real.
+ * Fórmula exata de vagas livres para acompanhantes:
+ * Math.max(0, 35 - colegasConfirmados - colegasSemResposta - acompanhantesPagos)
+ *
+ * @param {Array<object>} colleagues
+ */
+function computeDashboardMetrics(colleagues) {
+  let colegasConfirmados = 0;
+  let desistencias = 0;
+  let semResposta = 0;
+  let acompanhantesPagos = 0;
+  let totalAcompanhantesSolicitados = 0;
+
+  for (const c of colleagues) {
+    if (c.attendance === ATTENDANCE.YES) {
+      colegasConfirmados += 1;
+    } else if (c.attendance === ATTENDANCE.NO) {
+      desistencias += 1;
+    } else {
+      semResposta += 1;
+    }
+
+    if (c.attendance === ATTENDANCE.YES && c.hasCompanion) {
+      totalAcompanhantesSolicitados += 1;
+      if (c.companionPaid) {
+        acompanhantesPagos += 1;
+      }
+    }
+  }
+
+  const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + acompanhantesPagos;
+  const vagasLivresAcompanhantes = Math.max(
+    0,
+    MAX_CAPACITY - colegasConfirmados - semResposta - acompanhantesPagos
+  );
+
+  // Conta pendentes conforme a disponibilidade real no momento
+  const acompanhantesNaoPagos = totalAcompanhantesSolicitados - acompanhantesPagos;
+  const aguardandoPagamento = vagasLivresAcompanhantes > 0 ? acompanhantesNaoPagos : 0;
+  const filaDeEspera = vagasLivresAcompanhantes === 0 ? acompanhantesNaoPagos : 0;
+
+  return {
+    capacidadeTotal: MAX_CAPACITY,
+    totalColegas: colleagues.length,
+    colegasConfirmados,
+    desistencias,
+    semResposta,
+    acompanhantesPagos,
+    totalAcompanhantesSolicitados,
+    aguardandoPagamento,
+    filaDeEspera,
+    ocupacaoEfetivaEReservada,
+    vagasLivresAcompanhantes,
+    capacidadeAtingida: vagasLivresAcompanhantes === 0,
+    arrecadacaoConfirmada: acompanhantesPagos * COMPANION_PRICE,
+    vagasLiberadasPorDesistencia: desistencias,
+  };
+}
+
+/**
+ * Retorna o status dinâmico do acompanhante de um colega conforme o estado atual das vagas.
+ * - "pago": pagamento de R$ 45,00 confirmado pelo organizador (vaga garantida)
+ * - "aguardando_pagamento": sem pagamento confirmado e existem vagas livres (> 0)
+ * - "fila_de_espera": sem pagamento confirmado e vagas livres === 0
+ * - "sem_acompanhante": colega não vai ou não informou acompanhante
+ *
+ * @param {object} colleague
+ * @param {object} metrics
+ * @returns {string}
+ */
+function getCompanionStatus(colleague, metrics) {
+  if (colleague.attendance !== ATTENDANCE.YES || !colleague.hasCompanion) {
+    return COMPANION_STATUS.NONE;
+  }
+  if (colleague.companionPaid) {
+    return COMPANION_STATUS.PAID;
+  }
+  return metrics.vagasLivresAcompanhantes > 0
+    ? COMPANION_STATUS.AWAITING_PAYMENT
+    : COMPANION_STATUS.WAITLIST;
+}
+
+/**
+ * Localiza um colega estritamente pelo e-mail institucional cadastrado na lista dos 28 colegas.
+ * @param {object} state
+ * @param {string} email
+ * @returns {object|null}
+ */
+function findColleagueByEmail(state, email) {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  return state.colleagues.find((c) => normalizeEmail(c.email) === normalized) || null;
+}
+
+/**
+ * Atualiza a resposta de presença e acompanhante de um colega, aplicando rigorosamente:
+ * - Validação de presença ('vou' | 'nao_vou')
+ * - Trava de capacidade máxima de 35 vagas (impede reativação de 'nao_vou' -> 'vou' se lotação já estiver em 35)
+ * - Máximo 1 acompanhante por colega (0 ou 1)
+ * - Nome completo obrigatório e comprovante obrigatório quando acompanhante = 1
+ *
+ * @param {object} state
+ * @param {number} colleagueId
+ * @param {object} payload
+ * @param {'vou'|'nao_vou'|'sem_resposta'} payload.attendance
+ * @param {boolean} payload.hasCompanion
+ * @param {string} payload.companionName
+ * @param {object|null} payload.receipt
+ * @param {boolean} [options.allowOrganizerBypassReceipt=false]
+ * @returns {{ ok: boolean, state?: object, error?: string, companionStatus?: string }}
+ */
+function updateColleagueRsvp(
+  state,
+  colleagueId,
+  payload,
+  options = { allowOrganizerBypassReceipt: false }
+) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colega não encontrado na lista oficial dos 28 participantes.' };
+  }
+
+  const current = state.colleagues[idx];
+  const nextAttendance = payload.attendance;
+
+  if (![ATTENDANCE.YES, ATTENDANCE.NO, ATTENDANCE.UNANSWERED].includes(nextAttendance)) {
+    return { ok: false, error: 'Opção de presença inválida.' };
+  }
+
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+
+  // Se o colega estava em "Não vou" (vaga já liberada) e tenta ocupar vaga novamente ("Vou" ou "Sem resposta"),
+  // verifica se a soma não ultrapassará 35 vagas.
+  const wasOccupyingSpot = current.attendance !== ATTENDANCE.NO;
+  const willOccupySpot = nextAttendance !== ATTENDANCE.NO;
+  if (!wasOccupyingSpot && willOccupySpot && metricsBefore.ocupacaoEfetivaEReservada >= MAX_CAPACITY) {
+    return {
+      ok: false,
+      error:
+        'Capacidade máxima de 35 vagas já atingida (a vaga liberada anteriormente foi preenchida por acompanhante pago). Procure o organizador.',
+    };
+  }
+
+  let hasCompanion = false;
+  let companionName = '';
+  let companionPaid = false;
+  let companionRequestedAt = null;
+  let receipt = null;
+
+  if (nextAttendance === ATTENDANCE.YES) {
+    hasCompanion = Boolean(payload.hasCompanion);
+    if (hasCompanion) {
+      companionName = String(payload.companionName || '').trim();
+      if (companionName.length < 3) {
+        return {
+          ok: false,
+          error: 'Informe o nome completo do acompanhante (mínimo de 3 caracteres).',
+        };
+      }
+
+      receipt = payload.receipt !== undefined ? payload.receipt : current.receipt;
+      if (!receipt && !options.allowOrganizerBypassReceipt) {
+        return {
+          ok: false,
+          error: 'É obrigatório anexar o comprovante de pagamento Pix (imagem ou PDF) para registrar acompanhante.',
+        };
+      }
+
+      // Mantém status de pagamento já confirmado caso o colega apenas edite dados
+      companionPaid = Boolean(current.hasCompanion && current.companionPaid);
+      companionRequestedAt = current.companionRequestedAt || new Date().toISOString();
+    }
+  }
+
+  const now = new Date().toISOString();
+  const updatedColleague = {
+    ...current,
+    attendance: nextAttendance,
+    hasCompanion,
+    companionName,
+    companionPaid,
+    companionRequestedAt,
+    receipt,
+    updatedAt: now,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return {
+      ok: false,
+      error: 'Operação bloqueada: excede a capacidade máxima de 35 vagas da festa.',
+    };
+  }
+
+  const nextState = {
+    ...state,
+    updatedAt: now,
+    colleagues: nextColleagues,
+  };
+
+  return {
+    ok: true,
+    state: nextState,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    companionStatus: getCompanionStatus(updatedColleague, nextMetrics),
+  };
+}
+
+/**
+ * Alterna ou define o status de pagamento de um acompanhante (Modo Organizador).
+ * Bloqueia estritamente a confirmação de pagamento ("Pago") quando não há vaga livre disponível.
+ *
+ * @param {object} state
+ * @param {number} colleagueId
+ * @param {boolean} markAsPaid
+ * @returns {{ ok: boolean, state?: object, error?: string, metrics?: object }}
+ */
+function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colega não encontrado.' };
+  }
+
+  const current = state.colleagues[idx];
+  if (current.attendance !== ATTENDANCE.YES || !current.hasCompanion) {
+    return {
+      ok: false,
+      error: 'Este colega não possui acompanhante registrado com presença confirmada.',
+    };
+  }
+
+  const targetPaid = Boolean(markAsPaid);
+  if (current.companionPaid === targetPaid) {
+    return { ok: true, state, metrics: computeDashboardMetrics(state.colleagues) };
+  }
+
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+
+  // Trava rigorosa de capacidade máxima ao efetivar vaga de acompanhante
+  if (targetPaid && metricsBefore.vagasLivresAcompanhantes <= 0) {
+    return {
+      ok: false,
+      error:
+        'Confirmação bloqueada: não há vaga livre disponível no momento (35/35 vagas ocupadas ou reservadas). Aguarde uma desistência ou estorne outro pagamento.',
+    };
+  }
+
+  const now = new Date().toISOString();
+  const nextColleagues = state.colleagues.map((c, i) =>
+    i === idx ? { ...c, companionPaid: targetPaid, updatedAt: now } : c
+  );
+
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return {
+      ok: false,
+      error: 'Confirmação bloqueada: limite máximo de 35 vagas excedido.',
+    };
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
+    },
+    metrics: nextMetrics,
+  };
+}
+
+/**
+ * Atualiza nomes e e-mails institucionais da lista dos 28 colegas (Modo Organizador).
+ * Valida unicidade de e-mails e mantém rigorosamente 28 registros com TxID FESTA01..FESTA28.
+ *
+ * @param {object} state
+ * @param {Array<{ id: number, name: string, email: string }>} updates
+ */
+function updateColleaguesDirectory(state, updates) {
+  if (!Array.isArray(updates) || updates.length !== COLLEAGUE_COUNT) {
+    return {
+      ok: false,
+      error: `A lista deve conter exatamente ${COLLEAGUE_COUNT} colegas.`,
+    };
+  }
+
+  const seenEmails = new Set();
+  const nextColleagues = [];
+
+  for (let i = 0; i < COLLEAGUE_COUNT; i += 1) {
+    const existing = state.colleagues[i];
+    const incoming = updates[i];
+    const name = String(incoming.name || '').trim();
+    const email = normalizeEmail(incoming.email);
+
+    if (name.length < 2) {
+      return { ok: false, error: `Informe um nome válido para o colega #${i + 1}.` };
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, error: `E-mail institucional inválido para o colega #${i + 1} (${name}).` };
+    }
+    if (seenEmails.has(email)) {
+      return { ok: false, error: `E-mail duplicado encontrado: ${email}. Cada colega deve ter um e-mail único.` };
+    }
+    seenEmails.add(email);
+
+    nextColleagues.push({
+      ...existing,
+      id: i + 1,
+      txId: formatTxId(i + 1),
+      name,
+      email,
+    });
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: new Date().toISOString(),
+      colleagues: nextColleagues,
+    },
+  };
+}
+
+/**
+ * Valida e sanitiza um objeto de estado importado via JSON,
+ * garantindo integridade dos 28 colegas e a trava de capacidade máxima de 35 vagas.
+ *
+ * @param {unknown} rawData
+ * @returns {{ ok: boolean, state?: object, error?: string }}
+ */
+function validateAndNormalizeImportedState(rawData) {
+  if (!rawData || typeof rawData !== 'object') {
+    return { ok: false, error: 'Arquivo JSON inválido: estrutura principal ausente.' };
+  }
+
+  if (!Array.isArray(rawData.colleagues) || rawData.colleagues.length !== COLLEAGUE_COUNT) {
+    return {
+      ok: false,
+      error: `O arquivo JSON deve conter exatamente ${COLLEAGUE_COUNT} colegas cadastrados.`,
+    };
+  }
+
+  const seenEmails = new Set();
+  const normalizedColleagues = [];
+
+  for (let i = 0; i < COLLEAGUE_COUNT; i += 1) {
+    const item = rawData.colleagues[i];
+    if (!item || typeof item !== 'object') {
+      return { ok: false, error: `Registro do colega #${i + 1} inválido.` };
+    }
+    const name = String(item.name || '').trim();
+    const email = normalizeEmail(item.email);
+    if (!name || !email) {
+      return { ok: false, error: `Nome ou e-mail ausente no colega #${i + 1}.` };
+    }
+    if (seenEmails.has(email)) {
+      return { ok: false, error: `E-mail duplicado no JSON: ${email}.` };
+    }
+    seenEmails.add(email);
+
+    const attendance = [ATTENDANCE.YES, ATTENDANCE.NO, ATTENDANCE.UNANSWERED].includes(item.attendance)
+      ? item.attendance
+      : ATTENDANCE.UNANSWERED;
+
+    const hasCompanion = attendance === ATTENDANCE.YES && Boolean(item.hasCompanion);
+    const companionName = hasCompanion ? String(item.companionName || '').trim() : '';
+    const companionPaid = hasCompanion && Boolean(item.companionPaid);
+
+    normalizedColleagues.push({
+      id: i + 1,
+      txId: formatTxId(i + 1),
+      name,
+      email,
+      attendance,
+      hasCompanion,
+      companionName,
+      companionPaid,
+      companionRequestedAt: hasCompanion ? item.companionRequestedAt || null : null,
+      receipt:
+        hasCompanion && item.receipt && typeof item.receipt === 'object'
+          ? {
+              name: String(item.receipt.name || 'comprovante'),
+              type: String(item.receipt.type || 'application/octet-stream'),
+              size: Number(item.receipt.size || 0),
+              dataUrl: item.receipt.dataUrl ? String(item.receipt.dataUrl) : null,
+              driveUrl: item.receipt.driveUrl ? String(item.receipt.driveUrl) : null,
+              uploadedAt: item.receipt.uploadedAt || null,
+            }
+          : null,
+      updatedAt: item.updatedAt || null,
+    });
+  }
+
+  const metrics = computeDashboardMetrics(normalizedColleagues);
+  if (metrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return {
+      ok: false,
+      error: `Importação bloqueada: o arquivo soma ${metrics.ocupacaoEfetivaEReservada} vagas ocupadas/reservadas, excedendo o máximo de ${MAX_CAPACITY}.`,
+    };
+  }
+
+  const rawCfg = rawData.config && typeof rawData.config === 'object' ? rawData.config : {};
+  const normalizedConfig = {
+    ...DEFAULT_CONFIG,
+    eventTitle: String(rawCfg.eventTitle || DEFAULT_CONFIG.eventTitle).trim(),
+    eventSubtitle: String(rawCfg.eventSubtitle || DEFAULT_CONFIG.eventSubtitle).trim(),
+    eventDate: String(rawCfg.eventDate || DEFAULT_CONFIG.eventDate).trim(),
+    eventLocation: String(rawCfg.eventLocation || DEFAULT_CONFIG.eventLocation).trim(),
+    organizerPin: String(rawCfg.organizerPin || DEFAULT_CONFIG.organizerPin).trim() || DEFAULT_CONFIG.organizerPin,
+    pixKey: String(rawCfg.pixKey ?? DEFAULT_CONFIG.pixKey).trim(),
+    pixReceiverName: String(rawCfg.pixReceiverName || DEFAULT_CONFIG.pixReceiverName).trim(),
+    pixReceiverCity: String(rawCfg.pixReceiverCity || DEFAULT_CONFIG.pixReceiverCity).trim(),
+    backendUrl: String(rawCfg.backendUrl || '').trim(),
+    requireEmailOtp: Boolean(rawCfg.requireEmailOtp),
+  };
+
+  return {
+    ok: true,
+    state: {
+      version: 1,
+      updatedAt: rawData.updatedAt || new Date().toISOString(),
+      config: normalizedConfig,
+      colleagues: normalizedColleagues,
+    },
+  };
+}
+
+
+// === src/js/qr.js ===
+/**
+ * Gerador puro de QR Code ISO/IEC 18004 (Byte Mode, ECC Nível M, Versões 1 a 12 — até 287 bytes).
+ * Sem dependências externas: gera SVG nítido e compatível com leitores de Pix de todos os bancos.
+ */
+
+// Tabelas ISO/IEC 18004 para Nível de Correção M (15% de recuperação)
+const VERSION_SPECS_M = [
+  null, // índice 0 não utilizado
+  { version: 1, totalCodewords: 26, dataCodewords: 16, ecPerBlock: 10, blocks: [[1, 16]], align: [] },
+  { version: 2, totalCodewords: 44, dataCodewords: 28, ecPerBlock: 16, blocks: [[1, 28]], align: [6, 18] },
+  { version: 3, totalCodewords: 70, dataCodewords: 44, ecPerBlock: 26, blocks: [[1, 44]], align: [6, 22] },
+  { version: 4, totalCodewords: 100, dataCodewords: 64, ecPerBlock: 18, blocks: [[2, 32]], align: [6, 26] },
+  { version: 5, totalCodewords: 134, dataCodewords: 86, ecPerBlock: 24, blocks: [[2, 43]], align: [6, 30] },
+  { version: 6, totalCodewords: 172, dataCodewords: 108, ecPerBlock: 16, blocks: [[4, 27]], align: [6, 34] },
+  { version: 7, totalCodewords: 196, dataCodewords: 124, ecPerBlock: 18, blocks: [[4, 31]], align: [6, 22, 38] },
+  { version: 8, totalCodewords: 242, dataCodewords: 154, ecPerBlock: 22, blocks: [[2, 38], [2, 39]], align: [6, 24, 42] },
+  { version: 9, totalCodewords: 292, dataCodewords: 182, ecPerBlock: 22, blocks: [[3, 36], [2, 37]], align: [6, 26, 46] },
+  { version: 10, totalCodewords: 346, dataCodewords: 216, ecPerBlock: 26, blocks: [[4, 43], [1, 44]], align: [6, 28, 50] },
+  { version: 11, totalCodewords: 404, dataCodewords: 254, ecPerBlock: 30, blocks: [[1, 50], [4, 51]], align: [6, 30, 54] },
+  { version: 12, totalCodewords: 466, dataCodewords: 290, ecPerBlock: 22, blocks: [[6, 36], [2, 37]], align: [6, 32, 58] },
+];
+
+// Tabelas GF(256) com polinômio primitivo 0x11D
+const GF_EXP = new Uint8Array(512);
+const GF_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i += 1) {
+    GF_EXP[i] = x;
+    GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11D;
+  }
+  for (let i = 255; i < 512; i += 1) {
+    GF_EXP[i] = GF_EXP[i - 255];
+  }
+})();
+
+function gfMul(a, b) {
+  if (a === 0 || b === 0) return 0;
+  return GF_EXP[GF_LOG[a] + GF_LOG[b]];
+}
+
+function rsGeneratorPoly(degree) {
+  let poly = [1];
+  for (let i = 0; i < degree; i += 1) {
+    const next = new Array(poly.length + 1).fill(0);
+    const factor = GF_EXP[i];
+    for (let j = 0; j < poly.length; j += 1) {
+      next[j] ^= poly[j];
+      next[j + 1] ^= gfMul(poly[j], factor);
+    }
+    poly = next;
+  }
+  return poly;
+}
+
+function rsComputeRemainder(data, ecCount) {
+  const gen = rsGeneratorPoly(ecCount);
+  const rem = new Uint8Array(ecCount);
+  for (let i = 0; i < data.length; i += 1) {
+    const factor = data[i] ^ rem[0];
+    rem.copyWithin(0, 1);
+    rem[ecCount - 1] = 0;
+    if (factor !== 0) {
+      for (let j = 0; j < ecCount; j += 1) {
+        rem[j] ^= gfMul(gen[j + 1], factor);
+      }
+    }
+  }
+  return rem;
+}
+
+function selectVersion(byteLength) {
+  for (let v = 1; v < VERSION_SPECS_M.length; v += 1) {
+    const spec = VERSION_SPECS_M[v];
+    const countBits = v <= 9 ? 8 : 16;
+    const capacityBytes = Math.floor((spec.dataCodewords * 8 - 4 - countBits) / 8);
+    if (byteLength <= capacityBytes) {
+      return spec;
+    }
+  }
+  throw new Error(`Texto muito longo para QR Code (${byteLength} bytes; máximo 287).`);
+}
+
+function encodeDataCodewords(bytes, spec) {
+  const bits = [];
+  const pushBits = (val, len) => {
+    for (let i = len - 1; i >= 0; i -= 1) {
+      bits.push((val >>> i) & 1);
+    }
+  };
+
+  // Modo Byte (0100)
+  pushBits(0b0100, 4);
+  // Quantidade de bytes (8 bits para V1-9, 16 bits para V10-12)
+  pushBits(bytes.length, spec.version <= 9 ? 8 : 16);
+  // Bytes de dados
+  for (let i = 0; i < bytes.length; i += 1) {
+    pushBits(bytes[i], 8);
+  }
+
+  const maxBits = spec.dataCodewords * 8;
+  // Terminador (até 4 zeros)
+  const terminatorLen = Math.min(4, maxBits - bits.length);
+  for (let i = 0; i < terminatorLen; i += 1) bits.push(0);
+
+  // Alinhamento em múltiplo de 8 bits
+  while (bits.length % 8 !== 0) bits.push(0);
+
+  const codewords = new Uint8Array(spec.dataCodewords);
+  for (let i = 0; i < bits.length / 8; i += 1) {
+    let b = 0;
+    for (let j = 0; j < 8; j += 1) {
+      b = (b << 1) | bits[i * 8 + j];
+    }
+    codewords[i] = b;
+  }
+
+  // Bytes de preenchimento alternados (0xEC, 0x11)
+  const padBytes = [0xEC, 0x11];
+  let padIdx = 0;
+  for (let i = bits.length / 8; i < spec.dataCodewords; i += 1) {
+    codewords[i] = padBytes[padIdx % 2];
+    padIdx += 1;
+  }
+
+  return codewords;
+}
+
+function interleaveBlocks(dataCodewords, spec) {
+  const dataBlocks = [];
+  const ecBlocks = [];
+  let offset = 0;
+
+  for (const [blockCount, blockLen] of spec.blocks) {
+    for (let b = 0; b < blockCount; b += 1) {
+      const slice = dataCodewords.slice(offset, offset + blockLen);
+      offset += blockLen;
+      dataBlocks.push(slice);
+      ecBlocks.push(rsComputeRemainder(slice, spec.ecPerBlock));
+    }
+  }
+
+  const result = [];
+  const maxDataLen = Math.max(...dataBlocks.map((b) => b.length));
+  for (let i = 0; i < maxDataLen; i += 1) {
+    for (const block of dataBlocks) {
+      if (i < block.length) result.push(block[i]);
+    }
+  }
+  for (let i = 0; i < spec.ecPerBlock; i += 1) {
+    for (const ec of ecBlocks) {
+      result.push(ec[i]);
+    }
+  }
+
+  return new Uint8Array(result);
+}
+
+function computeFormatBits(mask) {
+  // ECC M = 00
+  const data = (0b00 << 3) | mask;
+  let rem = data << 10;
+  for (let i = 14; i >= 10; i -= 1) {
+    if ((rem >>> i) & 1) {
+      rem ^= 0x537 << (i - 10);
+    }
+  }
+  return ((data << 10) | rem) ^ 0x5412;
+}
+
+function computeVersionBits(version) {
+  let rem = version << 12;
+  for (let i = 17; i >= 12; i -= 1) {
+    if ((rem >>> i) & 1) {
+      rem ^= 0x1F25 << (i - 12);
+    }
+  }
+  return (version << 12) | rem;
+}
+
+function buildMatrix(spec, finalCodewords) {
+  const size = spec.version * 4 + 17;
+  const modules = Array.from({ length: size }, () => new Uint8Array(size));
+  const isFunction = Array.from({ length: size }, () => new Uint8Array(size));
+
+  const setFn = (r, c, val) => {
+    if (r >= 0 && r < size && c >= 0 && c < size) {
+      modules[r][c] = val ? 1 : 0;
+      isFunction[r][c] = 1;
+    }
+  };
+
+  // Finder patterns + separadores
+  const drawFinder = (top, left) => {
+    for (let r = -1; r <= 7; r += 1) {
+      for (let c = -1; c <= 7; c += 1) {
+        const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+        const onBorder = r === 0 || r === 6 || c === 0 || c === 6;
+        const inCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        setFn(top + r, left + c, inOuter && (onBorder || inCenter));
+      }
+    }
+  };
+
+  drawFinder(0, 0);
+  drawFinder(0, size - 7);
+  drawFinder(size - 7, 0);
+
+  // Timing patterns
+  for (let i = 8; i < size - 8; i += 1) {
+    setFn(6, i, i % 2 === 0);
+    setFn(i, 6, i % 2 === 0);
+  }
+
+  // Alignment patterns
+  const align = spec.align;
+  for (const r of align) {
+    for (const c of align) {
+      if (isFunction[r][c]) continue;
+      for (let dr = -2; dr <= 2; dr += 1) {
+        for (let dc = -2; dc <= 2; dc += 1) {
+          const dist = Math.max(Math.abs(dr), Math.abs(dc));
+          setFn(r + dr, c + dc, dist === 2 || dist === 0);
+        }
+      }
+    }
+  }
+
+  // Dark module fixo
+  setFn(4 * spec.version + 9, 8, 1);
+
+  // Reserva áreas de Format Information
+  for (let i = 0; i <= 8; i += 1) {
+    if (i !== 6) {
+      setFn(8, i, 0);
+      setFn(i, 8, 0);
+    }
+  }
+  for (let i = 0; i < 8; i += 1) {
+    setFn(8, size - 1 - i, 0);
+  }
+  for (let i = 0; i < 7; i += 1) {
+    setFn(size - 1 - i, 8, 0);
+  }
+
+  // Version Information (versões >= 7)
+  if (spec.version >= 7) {
+    const vBits = computeVersionBits(spec.version);
+    for (let i = 0; i < 18; i += 1) {
+      const bit = (vBits >>> i) & 1;
+      const a = Math.floor(i / 3);
+      const b = size - 11 + (i % 3);
+      setFn(a, b, bit);
+      setFn(b, a, bit);
+    }
+  }
+
+  // Preenchimento dos bits de dados + ECC em zigue-zague
+  let bitIdx = 0;
+  const totalBits = finalCodewords.length * 8;
+  let upward = true;
+
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert += 1) {
+      const r = upward ? size - 1 - vert : vert;
+      for (let j = 0; j < 2; j += 1) {
+        const c = right - j;
+        if (!isFunction[r][c]) {
+          let bit = 0;
+          if (bitIdx < totalBits) {
+            bit = (finalCodewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1;
+            bitIdx += 1;
+          }
+          modules[r][c] = bit;
+        }
+      }
+    }
+    upward = !upward;
+  }
+
+  // Seleciona melhor máscara (0..7)
+  let bestMask = 0;
+  let bestPenalty = Infinity;
+  let bestGrid = null;
+
+  for (let mask = 0; mask < 8; mask += 1) {
+    const candidate = modules.map((row) => Uint8Array.from(row));
+    applyMask(candidate, isFunction, mask);
+    writeFormatInfo(candidate, computeFormatBits(mask));
+    const penalty = evaluatePenalty(candidate);
+    if (penalty < bestPenalty) {
+      bestPenalty = penalty;
+      bestMask = mask;
+      bestGrid = candidate;
+    }
+  }
+
+  return { size, version: spec.version, mask: bestMask, modules: bestGrid };
+}
+
+function maskCondition(mask, r, c) {
+  switch (mask) {
+    case 0: return (r + c) % 2 === 0;
+    case 1: return r % 2 === 0;
+    case 2: return c % 3 === 0;
+    case 3: return (r + c) % 3 === 0;
+    case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+    case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+    case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+    case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+    default: return false;
+  }
+}
+
+function applyMask(grid, isFunction, mask) {
+  const size = grid.length;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (!isFunction[r][c] && maskCondition(mask, r, c)) {
+        grid[r][c] ^= 1;
+      }
+    }
+  }
+}
+
+function writeFormatInfo(grid, formatBits) {
+  const size = grid.length;
+  // Cópia 1 (ao redor do finder superior-esquerdo)
+  for (let i = 0; i <= 5; i += 1) grid[8][i] = (formatBits >>> (14 - i)) & 1;
+  grid[8][7] = (formatBits >>> 8) & 1;
+  grid[8][8] = (formatBits >>> 7) & 1;
+  grid[7][8] = (formatBits >>> 6) & 1;
+  for (let i = 9; i < 15; i += 1) grid[14 - i][8] = (formatBits >>> (14 - i)) & 1;
+
+  // Cópia 2 (inferior-esquerdo e superior-direito)
+  for (let i = 0; i < 7; i += 1) grid[size - 1 - i][8] = (formatBits >>> (14 - i)) & 1;
+  for (let i = 7; i < 15; i += 1) grid[8][size - 15 + i] = (formatBits >>> (14 - i)) & 1;
+}
+
+function evaluatePenalty(grid) {
+  const size = grid.length;
+  let penalty = 0;
+
+  // Regra 1: sequências >= 5 módulos iguais por linha e coluna
+  for (let r = 0; r < size; r += 1) {
+    let runRow = 1;
+    let runCol = 1;
+    for (let c = 1; c < size; c += 1) {
+      if (grid[r][c] === grid[r][c - 1]) {
+        runRow += 1;
+        if (runRow === 5) penalty += 3;
+        else if (runRow > 5) penalty += 1;
+      } else {
+        runRow = 1;
+      }
+
+      if (grid[c][r] === grid[c - 1][r]) {
+        runCol += 1;
+        if (runCol === 5) penalty += 3;
+        else if (runCol > 5) penalty += 1;
+      } else {
+        runCol = 1;
+      }
+    }
+  }
+
+  // Regra 2: blocos 2x2 da mesma cor
+  for (let r = 0; r < size - 1; r += 1) {
+    for (let c = 0; c < size - 1; c += 1) {
+      const v = grid[r][c];
+      if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) {
+        penalty += 3;
+      }
+    }
+  }
+
+  // Regra 4: proporção de módulos escuros
+  let dark = 0;
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) dark += grid[r][c];
+  }
+  const percent = (dark * 100) / (size * size);
+  const k = Math.floor(Math.abs(percent - 50) / 5);
+  penalty += k * 10;
+
+  return penalty;
+}
+
+/**
+ * Codifica uma string (ex.: Pix BR Code) em matriz de QR Code.
+ * @param {string} text
+ */
+function encodeQrMatrix(text) {
+  const bytes = new TextEncoder().encode(String(text));
+  const spec = selectVersion(bytes.length);
+  const dataCodewords = encodeDataCodewords(bytes, spec);
+  const finalCodewords = interleaveBlocks(dataCodewords, spec);
+  return buildMatrix(spec, finalCodewords);
+}
+
+/**
+ * Renderiza uma string em SVG de QR Code com zona de silêncio padrão (4 módulos).
+ * @param {string} text
+ * @param {{ margin?: number, darkColor?: string, lightColor?: string }} [options]
+ * @returns {string}
+ */
+function renderQrSvg(text, options = {}) {
+  const { size, modules } = encodeQrMatrix(text);
+  const margin = options.margin ?? 4;
+  const darkColor = options.darkColor || '#0F294A';
+  const lightColor = options.lightColor || '#FFFFFF';
+  const total = size + margin * 2;
+
+  const paths = [];
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      if (modules[r][c]) {
+        paths.push(`M${c + margin},${r + margin}h1v1h-1z`);
+      }
+    }
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" role="img" aria-label="QR Code Pix" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="${lightColor}"/><path d="${paths.join('')}" fill="${darkColor}"/></svg>`;
+}
+
+
+// === src/js/csv.js ===
+/**
+ * Exportação CSV (compatível com Excel pt-BR via UTF-8 BOM e separador ;)
+ * e parser de importação rápida em lote para os 28 colegas.
+ */
+
+
+
+const ATTENDANCE_LABELS = {
+  [ATTENDANCE.YES]: 'Vou',
+  [ATTENDANCE.NO]: 'Não vou',
+  [ATTENDANCE.UNANSWERED]: 'Sem resposta',
+};
+
+const COMPANION_STATUS_LABELS = {
+  [COMPANION_STATUS.NONE]: 'Sem acompanhante',
+  [COMPANION_STATUS.AWAITING_PAYMENT]: 'Aguardando Pagamento',
+  [COMPANION_STATUS.PAID]: 'Pago',
+  [COMPANION_STATUS.WAITLIST]: 'Fila de Espera',
+};
+
+/**
+ * Escapa uma célula CSV segundo RFC 4180 para separador ponto-e-vírgula (;).
+ * Também neutraliza injeção de fórmulas em planilhas (=, +, -, @ no início).
+ * @param {unknown} value
+ * @returns {string}
+ */
+function escapeCsvCell(value) {
+  let str = String(value ?? '');
+  if (/^[=+\-@]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[;"\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Gera string CSV completa com UTF-8 BOM para abrir corretamente acentos e colunas no Excel.
+ * @param {object} state
+ * @returns {string}
+ */
+function exportStateToCsv(state) {
+  const metrics = computeDashboardMetrics(state.colleagues);
+  const headers = [
+    'Nº',
+    'TxID Pix',
+    'Colega',
+    'E-mail Institucional',
+    'Presença',
+    'Acompanhante (0/1)',
+    'Nome do Acompanhante',
+    'Status do Acompanhante',
+    'Valor Acompanhante (R$)',
+    'Comprovante Anexado',
+    'Arquivo / Link do Comprovante',
+    'Atualizado Em',
+  ];
+
+  const rows = [headers.map(escapeCsvCell).join(';')];
+
+  for (const colleague of state.colleagues) {
+    const status = getCompanionStatus(colleague, metrics);
+    const hasCompanion = colleague.attendance === ATTENDANCE.YES && colleague.hasCompanion;
+    const receiptInfo = colleague.receipt
+      ? colleague.receipt.driveUrl || colleague.receipt.name || 'Anexado'
+      : '';
+
+    const line = [
+      colleague.id,
+      colleague.txId,
+      colleague.name,
+      colleague.email,
+      ATTENDANCE_LABELS[colleague.attendance] || 'Sem resposta',
+      hasCompanion ? 1 : 0,
+      hasCompanion ? colleague.companionName : '',
+      COMPANION_STATUS_LABELS[status] || 'Sem acompanhante',
+      hasCompanion ? COMPANION_PRICE.toFixed(2).replace('.', ',') : '0,00',
+      colleague.receipt ? 'Sim' : 'Não',
+      receiptInfo,
+      colleague.updatedAt || '',
+    ];
+
+    rows.push(line.map(escapeCsvCell).join(';'));
+  }
+
+  return `\uFEFF${rows.join('\r\n')}\r\n`;
+}
+
+/**
+ * Faz parsing de uma lista colada pelo organizador (uma linha por colega:
+ * "Nome; email@dominio" ou "Nome, email@dominio" ou "Nome\temail@dominio").
+ *
+ * @param {string} rawText
+ * @returns {{ ok: boolean, entries?: Array<{ name: string, email: string }>, error?: string }}
+ */
+function parseBulkColleaguesText(rawText) {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return { ok: false, error: 'Cole ao menos uma linha no formato "Nome Completo; email@instituicao.gov.br".' };
+  }
+
+  const entries = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    // Ignora cabeçalho comum se colado do Excel
+    if (i === 0 && /e-?mail/i.test(line) && /nome/i.test(line)) {
+      continue;
+    }
+
+    let parts;
+    if (line.includes('\t')) {
+      parts = line.split('\t');
+    } else if (line.includes(';')) {
+      parts = line.split(';');
+    } else if (line.includes(',')) {
+      parts = line.split(',');
+    } else {
+      return {
+        ok: false,
+        error: `Linha ${i + 1} sem separador (; , ou Tab): "${line}"`,
+      };
+    }
+
+    const cleaned = parts.map((p) => p.trim()).filter(Boolean);
+    if (cleaned.length < 2) {
+      return {
+        ok: false,
+        error: `Linha ${i + 1} incompleta (esperado Nome e E-mail): "${line}"`,
+      };
+    }
+
+    // Encontra qual coluna é o e-mail para aceitar tanto "Nome; email" quanto "email; Nome"
+    const emailIdx = cleaned.findIndex((c) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c));
+    if (emailIdx === -1) {
+      return {
+        ok: false,
+        error: `Linha ${i + 1} não contém um e-mail válido: "${line}"`,
+      };
+    }
+    const email = cleaned[emailIdx].toLowerCase();
+    const name = cleaned.filter((_, idx) => idx !== emailIdx).join(' ').trim();
+    if (name.length < 2) {
+      return {
+        ok: false,
+        error: `Linha ${i + 1} sem nome válido: "${line}"`,
+      };
+    }
+    entries.push({ name, email });
+  }
+
+  return { ok: true, entries };
+}
+
+
+// === src/js/storage.js ===
+/**
+ * Camada de persistência híbrida:
+ * 1) LocalStorage (nativo, instantâneo, sincronizado entre abas via evento 'storage')
+ * 2) Google Apps Script Web App (Google Sheets + Drive + MailApp OTP) quando configurado pelo organizador.
+ */
+
+
+
+/**
+ * Carrega o estado salvo no localStorage ou cria o estado inicial limpo.
+ * @returns {object}
+ */
+function loadLocalState() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw);
+    const validated = validateAndNormalizeImportedState(parsed);
+    if (validated.ok) return validated.state;
+  } catch (err) {
+    console.warn('Falha ao ler localStorage, restaurando estado inicial:', err);
+  }
+  return createInitialState();
+}
+
+/**
+ * Salva o estado completo no localStorage.
+ * @param {object} state
+ * @returns {{ ok: boolean, error?: string }}
+ */
+function saveLocalState(state) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        'Limite de armazenamento do navegador atingido (comprovantes muito grandes). Tente anexar uma imagem menor ou conecte o Google Sheets/Drive no Modo Organizador.',
+    };
+  }
+}
+
+/**
+ * Salva sessão autenticada do colega na aba atual (sessionStorage).
+ */
+function loadColleagueSession() {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveColleagueSession(session) {
+  try {
+    if (!session) {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignora falhas de sessionStorage em modos restritos
+  }
+}
+
+/**
+ * Cliente HTTP para o backend Google Apps Script (backend/Code.gs).
+ * Usa text/plain no POST para evitar preflight CORS bloqueado no GAS Web App.
+ */
+async function callGasBackend(backendUrl, action, payload = {}) {
+  const url = String(backendUrl || '').trim();
+  if (!url) {
+    return { ok: false, error: 'URL do Google Apps Script não configurada.' };
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, ...payload }),
+    });
+
+    if (!response.ok) {
+      return { ok: false, error: `Erro HTTP ${response.status} ao comunicar com o servidor.` };
+    }
+
+    const data = await response.json();
+    if (!data || typeof data !== 'object') {
+      return { ok: false, error: 'Resposta inválida do servidor Google Apps Script.' };
+    }
+    return data;
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Não foi possível conectar ao Google Apps Script: ${err.message || err}`,
+    };
+  }
+}
+
+/**
+ * Sincroniza estado completo a partir do Google Apps Script (leitura pública).
+ */
+async function fetchRemoteState(backendUrl) {
+  const res = await callGasBackend(backendUrl, 'getState');
+  if (!res.ok) return res;
+  const validated = validateAndNormalizeImportedState(res.state);
+  if (!validated.ok) return validated;
+  return { ok: true, state: validated.state };
+}
+
+/**
+ * Solicita envio de código OTP (6 dígitos) para o e-mail institucional via GAS MailApp.
+ */
+async function requestEmailOtp(backendUrl, email) {
+  return callGasBackend(backendUrl, 'requestOtp', { email });
+}
+
+/**
+ * Valida código OTP enviado por e-mail e obtém token de sessão autenticado.
+ */
+async function verifyEmailOtp(backendUrl, email, code) {
+  return callGasBackend(backendUrl, 'verifyOtp', { email, code });
+}
+
+/**
+ * Envia confirmação de presença do colega (com comprovante opcional para upload no Drive).
+ */
+async function submitRemoteRsvp(backendUrl, { email, sessionToken, rsvp }) {
+  return callGasBackend(backendUrl, 'submitRsvp', { email, sessionToken, rsvp });
+}
+
+/**
+ * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
+ */
+async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {
+  return callGasBackend(backendUrl, 'organizerAction', { pin, subAction, data });
+}
+
+
+// === src/js/app.js ===
+/**
+ * Controlador principal da aplicação web — Confraternização da Equipe SUTI.
+ */
+
+
+
+
+
+
+
+// ---------------------------------------------------------------------------
+// Estado em memória da interface
+// ---------------------------------------------------------------------------
+let appState = loadLocalState();
+let activeView = 'colleague'; // 'colleague' | 'organizer'
+let organizerUnlocked = false;
+let activeOrgTab = 'guests'; // 'guests' | 'directory' | 'settings' | 'export'
+let orgFilter = 'all';
+let orgSearchQuery = '';
+let colleagueSession = loadColleagueSession(); // { colleagueId, email, token } | null
+let pendingOtpEmail = null;
+let draftReceipt = null; // Comprovante em edição no formulário do colega
+
+// ---------------------------------------------------------------------------
+// Utilitários de DOM e Formatação
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatCurrency(value) {
+  return Number(value || 0).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function formatFileSize(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function getInitials(name) {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'SU';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function showToast(message, variant = 'info') {
+  const container = $('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${variant}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  window.setTimeout(() => {
+    toast.remove();
+  }, 4200);
+}
+
+function setAlert(el, message) {
+  if (!message) {
+    el.classList.add('is-hidden');
+    el.textContent = '';
+  } else {
+    el.textContent = message;
+    el.classList.remove('is-hidden');
+  }
+}
+
+function triggerDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function getAttendanceBadgeHtml(attendance) {
+  if (attendance === ATTENDANCE.YES) {
+    return '<span class="status-badge badge-green">Vou</span>';
+  }
+  if (attendance === ATTENDANCE.NO) {
+    return '<span class="status-badge badge-red">Não vou</span>';
+  }
+  return '<span class="status-badge badge-yellow">Sem resposta</span>';
+}
+
+function getCompanionBadgeHtml(status) {
+  switch (status) {
+    case COMPANION_STATUS.PAID:
+      return '<span class="status-badge badge-green">Pago</span>';
+    case COMPANION_STATUS.AWAITING_PAYMENT:
+      return '<span class="status-badge badge-yellow">Aguardando Pagamento</span>';
+    case COMPANION_STATUS.WAITLIST:
+      return '<span class="status-badge badge-red">Fila de Espera</span>';
+    default:
+      return '<span class="status-badge badge-neutral">Sem acompanhante</span>';
+  }
+}
+
+function hasRemoteBackend() {
+  return Boolean(appState.config.backendUrl && appState.config.backendUrl.trim());
+}
+
+// ---------------------------------------------------------------------------
+// Persistência e Sincronização
+// ---------------------------------------------------------------------------
+function commitState(nextState) {
+  const saved = saveLocalState(nextState);
+  if (!saved.ok) {
+    showToast(saved.error, 'danger');
+    return false;
+  }
+  appState = nextState;
+  renderAll();
+  return true;
+}
+
+async function syncFromRemoteIfConfigured(silent = true) {
+  if (!hasRemoteBackend()) return;
+  const res = await fetchRemoteState(appState.config.backendUrl);
+  if (res.ok && res.state) {
+    // Mantém URL configurada localmente caso o backend ainda não a retorne
+    const merged = {
+      ...res.state,
+      config: {
+        ...res.state.config,
+        backendUrl: res.state.config.backendUrl || appState.config.backendUrl,
+      },
+    };
+    saveLocalState(merged);
+    appState = merged;
+    renderAll();
+    if (!silent) showToast('Dados sincronizados com a planilha Google Sheets!', 'success');
+  } else if (!silent) {
+    showToast(res.error || 'Não foi possível sincronizar com o servidor.', 'danger');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Renderização Global (Cabeçalho, Hero, Dashboard em Tempo Real)
+// ---------------------------------------------------------------------------
+function renderHeaderAndHero() {
+  const cfg = appState.config;
+  $('header-event-title').textContent = cfg.eventTitle;
+  $('hero-title').textContent = cfg.eventTitle;
+  $('hero-subtitle').textContent = cfg.eventSubtitle;
+  $('hero-date').textContent = cfg.eventDate;
+  $('hero-location').textContent = cfg.eventLocation;
+
+  const syncEl = $('sync-indicator');
+  const syncText = $('sync-indicator-text');
+  if (hasRemoteBackend()) {
+    syncEl.classList.add('is-remote');
+    syncText.textContent = cfg.requireEmailOtp ? 'Google Sheets + OTP' : 'Google Sheets Online';
+  } else {
+    syncEl.classList.remove('is-remote');
+    syncText.textContent = 'Modo Local';
+  }
+
+  const authHint = $('colleague-auth-mode-hint');
+  if (hasRemoteBackend() && cfg.requireEmailOtp) {
+    authHint.textContent = 'Um código OTP de 6 dígitos será enviado para o seu e-mail institucional cadastrado.';
+  } else {
+    authHint.textContent = 'Validação estrita contra a lista oficial dos 28 colegas cadastrados.';
+  }
+}
+
+function renderDashboard() {
+  const m = computeDashboardMetrics(appState.colleagues);
+
+  $('metric-capacidade-total').textContent = String(m.capacidadeTotal);
+  $('metric-colegas-confirmados').textContent = String(m.colegasConfirmados);
+  $('metric-desistencias').textContent = String(m.desistencias);
+  $('metric-desistencias-foot').textContent = `"Não vou" (+${m.vagasLiberadasPorDesistencia} ${
+    m.vagasLiberadasPorDesistencia === 1 ? 'vaga liberada' : 'vagas liberadas'
+  })`;
+  $('metric-sem-resposta').textContent = String(m.semResposta);
+  $('metric-acompanhantes-pagos').textContent = String(m.acompanhantesPagos);
+  $('metric-arrecadacao-foot').textContent = `${formatCurrency(m.arrecadacaoConfirmada)} confirmados`;
+  $('metric-vagas-livres').textContent = String(m.vagasLivresAcompanhantes);
+
+  const freeCard = $('kpi-card-free');
+  const freeFoot = $('metric-vagas-livres-foot');
+  const statusPill = $('capacity-status-pill');
+
+  if (m.capacidadeAtingida) {
+    freeCard.classList.remove('is-available');
+    freeCard.classList.add('is-full');
+    freeFoot.textContent = 'Capacidade máxima atingida';
+    statusPill.textContent = 'Lotação máxima (35/35) · Fila de Espera ativa';
+    statusPill.classList.add('is-full');
+  } else {
+    freeCard.classList.remove('is-full');
+    freeCard.classList.add('is-available');
+    freeFoot.textContent =
+      m.vagasLivresAcompanhantes === 1 ? '1 vaga livre agora' : `${m.vagasLivresAcompanhantes} vagas livres agora`;
+    statusPill.textContent = `${m.vagasLivresAcompanhantes} ${
+      m.vagasLivresAcompanhantes === 1 ? 'vaga livre' : 'vagas livres'
+    } para acompanhantes`;
+    statusPill.classList.remove('is-full');
+  }
+
+  // Barra proporcional das 35 vagas
+  const toPct = (n) => `${((n / MAX_CAPACITY) * 100).toFixed(2)}%`;
+  $('bar-seg-confirmed').style.width = toPct(m.colegasConfirmados);
+  $('bar-seg-unanswered').style.width = toPct(m.semResposta);
+  $('bar-seg-paid').style.width = toPct(m.acompanhantesPagos);
+  $('bar-seg-free').style.width = toPct(m.vagasLivresAcompanhantes);
+
+  const bar = $('occupancy-bar');
+  bar.setAttribute('aria-valuenow', String(m.ocupacaoEfetivaEReservada));
+  $('occupancy-summary-text').textContent = `${m.ocupacaoEfetivaEReservada} / ${MAX_CAPACITY} ocupadas ou reservadas · ${m.vagasLivresAcompanhantes} livres`;
+}
+
+// ---------------------------------------------------------------------------
+// Navegação Principal
+// ---------------------------------------------------------------------------
+function switchMainView(view) {
+  activeView = view;
+  const isColleague = view === 'colleague';
+
+  $('panel-colleague').classList.toggle('is-hidden', !isColleague);
+  $('panel-organizer').classList.toggle('is-hidden', isColleague);
+
+  $('nav-tab-colleague').classList.toggle('is-active', isColleague);
+  $('nav-tab-colleague').setAttribute('aria-pressed', String(isColleague));
+  $('nav-tab-organizer').classList.toggle('is-active', !isColleague);
+  $('nav-tab-organizer').setAttribute('aria-pressed', String(!isColleague));
+
+  if (!isColleague) {
+    renderOrganizerView();
+  } else {
+    renderColleagueView();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Visão 1: Área do Colega
+// ---------------------------------------------------------------------------
+function getActiveColleague() {
+  if (!colleagueSession) return null;
+  return (
+    appState.colleagues.find(
+      (c) => c.id === colleagueSession.colleagueId || normalizeEmail(c.email) === normalizeEmail(colleagueSession.email)
+    ) || null
+  );
+}
+
+function renderColleagueView() {
+  const colleague = getActiveColleague();
+  const loginView = $('colleague-login-view');
+  const rsvpView = $('colleague-rsvp-view');
+
+  if (!colleague) {
+    loginView.classList.remove('is-hidden');
+    rsvpView.classList.add('is-hidden');
+    return;
+  }
+
+  loginView.classList.add('is-hidden');
+  rsvpView.classList.remove('is-hidden');
+
+  const metrics = computeDashboardMetrics(appState.colleagues);
+
+  $('colleague-avatar').textContent = getInitials(colleague.name);
+  $('colleague-display-name').textContent = colleague.name;
+  $('colleague-display-email').textContent = colleague.email;
+  $('colleague-txid-badge').textContent = colleague.txId;
+
+  const badgeEl = $('colleague-current-status-badge');
+  badgeEl.className = 'status-badge';
+  if (colleague.attendance === ATTENDANCE.YES) {
+    badgeEl.classList.add('badge-green');
+    badgeEl.textContent = 'Confirmado (Vou)';
+  } else if (colleague.attendance === ATTENDANCE.NO) {
+    badgeEl.classList.add('badge-red');
+    badgeEl.textContent = 'Desistência (Não vou)';
+  } else {
+    badgeEl.classList.add('badge-yellow');
+    badgeEl.textContent = 'Sem resposta';
+  }
+
+  // Preenche opções de presença conforme estado salvo (sem sobrescrever se usuário já está digitando?
+  // Carregamos ao autenticar e ao salvar; aqui sincronizamos banners dinâmicos)
+  $('colleague-last-updated').textContent = colleague.updatedAt
+    ? `Última atualização: ${formatDateTime(colleague.updatedAt)}`
+    : 'Nenhuma resposta enviada ainda';
+
+  renderCompanionDynamicBanner(colleague, metrics);
+  renderPixBlockForColleague(colleague);
+  renderDraftReceiptUI();
+}
+
+function populateColleagueFormFromState(colleague) {
+  const yesRadio = $('rsvp-attendance-yes');
+  const noRadio = $('rsvp-attendance-no');
+  yesRadio.checked = colleague.attendance === ATTENDANCE.YES;
+  noRadio.checked = colleague.attendance === ATTENDANCE.NO;
+
+  const comp0 = $('companion-count-0');
+  const comp1 = $('companion-count-1');
+  if (colleague.attendance === ATTENDANCE.YES && colleague.hasCompanion) {
+    comp1.checked = true;
+    comp0.checked = false;
+  } else {
+    comp0.checked = true;
+    comp1.checked = false;
+  }
+
+  $('companion-name-input').value = colleague.companionName || '';
+  draftReceipt = colleague.receipt ? { ...colleague.receipt } : null;
+  setAlert($('colleague-rsvp-error'), '');
+  syncColleagueFormVisibility();
+  renderDraftReceiptUI();
+}
+
+function syncColleagueFormVisibility() {
+  const isYes = $('rsvp-attendance-yes').checked;
+  const hasComp = $('companion-count-1').checked;
+
+  $('companion-section').classList.toggle('is-hidden', !isYes);
+  $('companion-details-block').classList.toggle('is-hidden', !(isYes && hasComp));
+
+  const colleague = getActiveColleague();
+  if (colleague && isYes && hasComp) {
+    renderCompanionDynamicBanner(colleague, computeDashboardMetrics(appState.colleagues));
+    renderPixBlockForColleague(colleague);
+  }
+}
+
+function renderCompanionDynamicBanner(colleague, metrics) {
+  const banner = $('companion-dynamic-status-banner');
+  banner.className = 'alert';
+
+  if (colleague.hasCompanion && colleague.companionPaid) {
+    banner.classList.add('alert-success');
+    banner.textContent =
+      'Pagamento de R$ 45,00 confirmado pelo organizador! A vaga do seu acompanhante está garantida.';
+  } else if (metrics.vagasLivresAcompanhantes > 0) {
+    banner.classList.add('alert-warning');
+    banner.textContent = `Existem ${metrics.vagasLivresAcompanhantes} ${
+      metrics.vagasLivresAcompanhantes === 1 ? 'vaga livre' : 'vagas livres'
+    } no momento. Ao anexar o comprovante e salvar, seu acompanhante ficará em "Aguardando Pagamento" até a confirmação do organizador.`;
+  } else {
+    banner.classList.add('alert-danger');
+    banner.textContent =
+      'Todas as 35 vagas estão ocupadas ou reservadas no momento. Seu acompanhante será registrado na "Fila de Espera" e liberado assim que algum colega registrar desistência.';
+  }
+}
+
+function renderPixBlockForColleague(colleague) {
+  const cfg = appState.config;
+  const warningEl = $('pix-missing-key-warning');
+  const contentEl = $('pix-generated-content');
+
+  $('pix-txid-display').textContent = colleague.txId;
+  $('pix-meta-txid').textContent = colleague.txId;
+
+  if (!cfg.pixKey || !cfg.pixKey.trim()) {
+    warningEl.classList.remove('is-hidden');
+    contentEl.classList.add('is-hidden');
+    return;
+  }
+
+  try {
+    const br = generatePixBrCode({
+      pixKey: cfg.pixKey,
+      receiverName: cfg.pixReceiverName,
+      receiverCity: cfg.pixReceiverCity,
+      txId: colleague.txId,
+      amount: COMPANION_PRICE,
+    });
+
+    warningEl.classList.add('is-hidden');
+    contentEl.classList.remove('is-hidden');
+
+    $('pix-meta-receiver').textContent = br.normalizedName;
+    $('pix-meta-city').textContent = br.normalizedCity;
+    $('pix-meta-key').textContent = cfg.pixKey.trim();
+    $('pix-payload-output').value = br.payload;
+    $('pix-qr-container').innerHTML = renderQrSvg(br.payload);
+  } catch (err) {
+    warningEl.textContent = err.message || 'Erro ao gerar código Pix.';
+    warningEl.classList.remove('is-hidden');
+    contentEl.classList.add('is-hidden');
+  }
+}
+
+function renderDraftReceiptUI() {
+  const bar = $('receipt-attached-bar');
+  const dropzone = $('receipt-dropzone');
+  if (draftReceipt) {
+    bar.classList.remove('is-hidden');
+    dropzone.classList.add('is-hidden');
+    $('receipt-file-name').textContent = draftReceipt.name || 'Comprovante anexado';
+    $('receipt-file-size').textContent = draftReceipt.size
+      ? formatFileSize(draftReceipt.size)
+      : 'Arquivo pronto para envio';
+  } else {
+    bar.classList.add('is-hidden');
+    dropzone.classList.remove('is-hidden');
+    $('receipt-file-input').value = '';
+  }
+}
+
+/**
+ * Lê e comprime (quando imagem grande) o comprovante de pagamento (PNG/JPG/WebP ou PDF).
+ */
+async function processReceiptFile(file) {
+  if (!file) return;
+
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+  if (!allowedTypes.includes(file.type)) {
+    showToast('Formato não suportado. Envie uma imagem (PNG, JPG, WebP) ou PDF.', 'danger');
+    return;
+  }
+
+  const maxPdfSize = hasRemoteBackend() ? 5 * 1024 * 1024 : 1.5 * 1024 * 1024;
+  if (file.type === 'application/pdf' && file.size > maxPdfSize) {
+    showToast(
+      `PDF muito grande (${formatFileSize(file.size)}). Limite máximo: ${formatFileSize(maxPdfSize)}.`,
+      'danger'
+    );
+    return;
+  }
+
+  if (file.type === 'application/pdf') {
+    const dataUrl = await readFileAsDataUrl(file);
+    draftReceipt = {
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      dataUrl,
+      driveUrl: null,
+      uploadedAt: new Date().toISOString(),
+    };
+    renderDraftReceiptUI();
+    showToast('Comprovante PDF anexado!', 'success');
+    return;
+  }
+
+  // Para imagens, redimensiona/comprime suavemente para manter o localStorage leve
+  try {
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const compressedUrl = await compressImageDataUrl(rawDataUrl, 1200, 0.82);
+    draftReceipt = {
+      name: file.name,
+      type: 'image/jpeg',
+      size: Math.round((compressedUrl.length * 3) / 4),
+      dataUrl: compressedUrl,
+      driveUrl: null,
+      uploadedAt: new Date().toISOString(),
+    };
+    renderDraftReceiptUI();
+    showToast('Comprovante de imagem anexado!', 'success');
+  } catch {
+    showToast('Não foi possível ler a imagem selecionada.', 'danger');
+  }
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function compressImageDataUrl(dataUrl, maxDim, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => reject(new Error('Imagem inválida'));
+    img.src = dataUrl;
+  });
+}
+
+async function handleColleagueEmailSubmit(event) {
+  event.preventDefault();
+  setAlert($('colleague-login-error'), '');
+
+  const rawEmail = $('colleague-email-input').value;
+  const colleague = findColleagueByEmail(appState, rawEmail);
+
+  if (!colleague) {
+    setAlert(
+      $('colleague-login-error'),
+      'E-mail institucional não encontrado na lista oficial dos 28 colegas da equipe SUTI. Verifique a digitação ou solicite inclusão ao organizador.'
+    );
+    return;
+  }
+
+  // Se o backend Google Apps Script com OTP estiver ativo, envia código por e-mail
+  if (hasRemoteBackend() && appState.config.requireEmailOtp) {
+    const btn = $('btn-colleague-continue');
+    btn.disabled = true;
+    btn.textContent = 'Enviando código OTP...';
+    const res = await requestEmailOtp(appState.config.backendUrl, colleague.email);
+    btn.disabled = false;
+    btn.textContent = 'Continuar com meu e-mail';
+
+    if (!res.ok) {
+      setAlert($('colleague-login-error'), res.error || 'Falha ao enviar código OTP.');
+      return;
+    }
+
+    pendingOtpEmail = colleague.email;
+    $('otp-target-email').textContent = colleague.email;
+    $('colleague-email-form').classList.add('is-hidden');
+    $('colleague-otp-form').classList.remove('is-hidden');
+    $('colleague-otp-input').value = '';
+    $('colleague-otp-input').focus();
+    showToast('Código OTP enviado para o seu e-mail institucional!', 'info');
+    return;
+  }
+
+  // Autenticação direta validada contra a lista dos 28 e-mails
+  colleagueSession = { colleagueId: colleague.id, email: colleague.email, token: null };
+  saveColleagueSession(colleagueSession);
+  populateColleagueFormFromState(colleague);
+  renderColleagueView();
+  showToast(`Bem-vindo(a), ${colleague.name}!`, 'success');
+}
+
+async function handleColleagueOtpSubmit(event) {
+  event.preventDefault();
+  setAlert($('colleague-otp-error'), '');
+  const code = $('colleague-otp-input').value.trim();
+
+  if (!/^\d{6}$/.test(code)) {
+    setAlert($('colleague-otp-error'), 'Informe o código numérico de 6 dígitos recebido no e-mail.');
+    return;
+  }
+
+  const btn = $('btn-verify-otp');
+  btn.disabled = true;
+  btn.textContent = 'Validando...';
+  const res = await verifyEmailOtp(appState.config.backendUrl, pendingOtpEmail, code);
+  btn.disabled = false;
+  btn.textContent = 'Validar código';
+
+  if (!res.ok) {
+    setAlert($('colleague-otp-error'), res.error || 'Código OTP inválido ou expirado.');
+    return;
+  }
+
+  const colleague = findColleagueByEmail(appState, pendingOtpEmail);
+  if (!colleague) return;
+
+  colleagueSession = { colleagueId: colleague.id, email: colleague.email, token: res.sessionToken || null };
+  saveColleagueSession(colleagueSession);
+  pendingOtpEmail = null;
+  $('colleague-otp-form').classList.add('is-hidden');
+  $('colleague-email-form').classList.remove('is-hidden');
+  populateColleagueFormFromState(colleague);
+  renderColleagueView();
+  showToast('E-mail institucional autenticado com sucesso!', 'success');
+}
+
+async function handleColleagueRsvpSubmit(event) {
+  event.preventDefault();
+  setAlert($('colleague-rsvp-error'), '');
+
+  const colleague = getActiveColleague();
+  if (!colleague) return;
+
+  const selectedAttendance = $('rsvp-attendance-yes').checked
+    ? ATTENDANCE.YES
+    : $('rsvp-attendance-no').checked
+      ? ATTENDANCE.NO
+      : null;
+
+  if (!selectedAttendance) {
+    setAlert($('colleague-rsvp-error'), 'Selecione se você vai ("Sim, eu vou!") ou se não vai ("Não vou").');
+    return;
+  }
+
+  // Aviso amigável se o colega já tinha acompanhante pago e marcou "Não vou"
+  if (
+    selectedAttendance === ATTENDANCE.NO &&
+    colleague.hasCompanion &&
+    colleague.companionPaid &&
+    !window.confirm(
+      'Seu acompanhante já consta como PAGO. Ao registrar "Não vou", sua vaga e a do acompanhante serão liberadas. Confirme com o organizador o estorno do Pix. Deseja continuar?'
+    )
+  ) {
+    return;
+  }
+
+  const hasCompanion = selectedAttendance === ATTENDANCE.YES && $('companion-count-1').checked;
+  const companionName = hasCompanion ? $('companion-name-input').value.trim() : '';
+
+  const payload = {
+    attendance: selectedAttendance,
+    hasCompanion,
+    companionName,
+    receipt: hasCompanion ? draftReceipt : null,
+  };
+
+  const result = updateColleagueRsvp(appState, colleague.id, payload, {
+    allowOrganizerBypassReceipt: false,
+  });
+
+  if (!result.ok) {
+    setAlert($('colleague-rsvp-error'), result.error);
+    return;
+  }
+
+  // Se conectado ao Google Apps Script, envia para o backend atômico primeiro
+  if (hasRemoteBackend()) {
+    const btn = $('btn-save-rsvp');
+    btn.disabled = true;
+    btn.textContent = 'Salvando na planilha...';
+    const remoteRes = await submitRemoteRsvp(appState.config.backendUrl, {
+      email: colleague.email,
+      sessionToken: colleagueSession?.token || null,
+      rsvp: payload,
+    });
+    btn.disabled = false;
+    btn.textContent = 'Salvar Confirmação';
+
+    if (!remoteRes.ok) {
+      setAlert($('colleague-rsvp-error'), remoteRes.error || 'Falha ao salvar no servidor.');
+      return;
+    }
+
+    if (remoteRes.state) {
+      const validated = validateAndNormalizeImportedState(remoteRes.state);
+      if (validated.ok) {
+        commitState({
+          ...validated.state,
+          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+        });
+      }
+    } else {
+      commitState(result.state);
+    }
+  } else {
+    if (!commitState(result.state)) return;
+  }
+
+  const refreshed = getActiveColleague();
+  if (refreshed) populateColleagueFormFromState(refreshed);
+
+  if (selectedAttendance === ATTENDANCE.NO) {
+    showToast('Desistência registrada. Sua vaga foi liberada automaticamente (+1 vaga para acompanhante).', 'warning');
+  } else if (hasCompanion) {
+    const statusLabel =
+      result.companionStatus === COMPANION_STATUS.PAID
+        ? 'Pago (vaga garantida)'
+        : result.companionStatus === COMPANION_STATUS.WAITLIST
+          ? 'Fila de Espera (lotação máxima atingida no momento)'
+          : 'Aguardando Pagamento (comprovante encaminhado ao organizador)';
+    showToast(`Presença confirmada! Status do acompanhante: ${statusLabel}.`, 'success');
+  } else {
+    showToast('Sua presença foi confirmada com sucesso (vaga isenta garantida)!', 'success');
+  }
+}
+
+async function handleCopyPixCode() {
+  const payload = $('pix-payload-output').value;
+  if (!payload) return;
+
+  try {
+    await navigator.clipboard.writeText(payload);
+  } catch {
+    $('pix-payload-output').select();
+    document.execCommand('copy');
+  }
+
+  const labelEl = $('btn-copy-pix-label');
+  labelEl.textContent = 'Código Pix copiado!';
+  showToast('Código Pix Copia e Cola copiado para a área de transferência!', 'success');
+  window.setTimeout(() => {
+    labelEl.textContent = 'Copiar Código Pix';
+  }, 2400);
+}
+
+// ---------------------------------------------------------------------------
+// Visão 2: Modo Organizador
+// ---------------------------------------------------------------------------
+function renderOrganizerView() {
+  $('organizer-lock-view').classList.toggle('is-hidden', organizerUnlocked);
+  $('organizer-unlocked-view').classList.toggle('is-hidden', !organizerUnlocked);
+
+  if (!organizerUnlocked) return;
+
+  document.querySelectorAll('[data-org-tab]').forEach((tab) => {
+    const active = tab.dataset.orgTab === activeOrgTab;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+
+  $('org-panel-guests').classList.toggle('is-hidden', activeOrgTab !== 'guests');
+  $('org-panel-directory').classList.toggle('is-hidden', activeOrgTab !== 'directory');
+  $('org-panel-settings').classList.toggle('is-hidden', activeOrgTab !== 'settings');
+  $('org-panel-export').classList.toggle('is-hidden', activeOrgTab !== 'export');
+
+  if (activeOrgTab === 'guests') {
+    renderOrganizerGuestsTable();
+  } else if (activeOrgTab === 'directory') {
+    renderOrganizerDirectoryEditor();
+  } else if (activeOrgTab === 'settings') {
+    populateSettingsForms();
+  }
+}
+
+function renderOrganizerGuestsTable() {
+  const metrics = computeDashboardMetrics(appState.colleagues);
+  const query = orgSearchQuery.trim().toLowerCase();
+
+  const filtered = appState.colleagues.filter((c) => {
+    const compStatus = getCompanionStatus(c, metrics);
+
+    if (orgFilter === 'vou' && c.attendance !== ATTENDANCE.YES) return false;
+    if (orgFilter === 'nao_vou' && c.attendance !== ATTENDANCE.NO) return false;
+    if (orgFilter === 'sem_resposta' && c.attendance !== ATTENDANCE.UNANSWERED) return false;
+    if (orgFilter === 'aguardando_pagamento' && compStatus !== COMPANION_STATUS.AWAITING_PAYMENT) return false;
+    if (orgFilter === 'pago' && compStatus !== COMPANION_STATUS.PAID) return false;
+    if (orgFilter === 'fila_de_espera' && compStatus !== COMPANION_STATUS.WAITLIST) return false;
+
+    if (query) {
+      const haystack = `${c.txId} ${c.name} ${c.email} ${c.companionName || ''}`.toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+
+    return true;
+  });
+
+  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colegas · Arrecadado: ${formatCurrency(
+    metrics.arrecadacaoConfirmada
+  )}`;
+
+  const guardNote = $('org-capacity-guard-note');
+  if (metrics.capacidadeAtingida) {
+    guardNote.innerHTML =
+      '<span class="status-badge badge-red">Trava ativa: 35/35 vagas ocupadas — novos pagamentos bloqueados</span>';
+  } else {
+    guardNote.innerHTML = `<span class="status-badge badge-green">${metrics.vagasLivresAcompanhantes} ${
+      metrics.vagasLivresAcompanhantes === 1 ? 'vaga disponível' : 'vagas disponíveis'
+    } para confirmar pagamento</span>`;
+  }
+
+  const tbody = $('org-guests-tbody');
+  if (filtered.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="7" class="empty-table-cell">Nenhum registro encontrado para o filtro selecionado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .map((c) => {
+      const compStatus = getCompanionStatus(c, metrics);
+      const hasCompanion = c.attendance === ATTENDANCE.YES && c.hasCompanion;
+      const companionHtml = hasCompanion
+        ? `<strong>${escapeHtml(c.companionName)}</strong>${
+            c.companionRequestedAt
+              ? `<span class="companion-cell-time">Solicitado: ${escapeHtml(formatDateTime(c.companionRequestedAt))}</span>`
+              : ''
+          }`
+        : '<span class="colleague-cell-email">—</span>';
+
+      const receiptHtml = c.receipt
+        ? `<button type="button" class="btn btn-outline btn-sm" data-action="view-receipt" data-id="${c.id}">Ver anexo</button>`
+        : '<span class="colleague-cell-email">Sem anexo</span>';
+
+      let payButtonHtml = '';
+      if (hasCompanion) {
+        if (c.companionPaid) {
+          payButtonHtml = `<button type="button" class="btn btn-danger-outline btn-sm" data-action="toggle-paid" data-id="${c.id}" data-target="false">Estornar</button>`;
+        } else {
+          const disabled = metrics.vagasLivresAcompanhantes <= 0;
+          const title = disabled
+            ? 'Bloqueado: 35/35 vagas ocupadas ou reservadas'
+            : 'Confirmar pagamento de R$ 45,00 e efetivar vaga';
+          payButtonHtml = `<button type="button" class="btn btn-success btn-sm" data-action="toggle-paid" data-id="${c.id}" data-target="true" ${
+            disabled ? 'disabled' : ''
+          } title="${escapeHtml(title)}">Confirmar Pago</button>`;
+        }
+      }
+
+      return `
+        <tr>
+          <td><span class="mono-pill">${escapeHtml(c.txId)}</span></td>
+          <td>
+            <div class="colleague-cell-name">${escapeHtml(c.name)}</div>
+            <div class="colleague-cell-email">${escapeHtml(c.email)}</div>
+          </td>
+          <td>${getAttendanceBadgeHtml(c.attendance)}</td>
+          <td>${companionHtml}</td>
+          <td>${getCompanionBadgeHtml(compStatus)}</td>
+          <td>${receiptHtml}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              ${payButtonHtml}
+              <button type="button" class="btn btn-ghost btn-sm" data-action="edit-guest" data-id="${c.id}">Editar</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+async function handleTogglePaid(colleagueId, markAsPaid) {
+  const res = setCompanionPaymentStatus(appState, colleagueId, markAsPaid);
+  if (!res.ok) {
+    showToast(res.error, 'danger');
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
+      pin: appState.config.organizerPin,
+      subAction: 'setCompanionPaid',
+      data: { colleagueId, markAsPaid },
+    });
+    if (!remote.ok) {
+      showToast(remote.error || 'Erro ao atualizar pagamento no Google Sheets.', 'danger');
+      return;
+    }
+  }
+
+  if (commitState(res.state)) {
+    showToast(
+      markAsPaid
+        ? 'Pagamento confirmado ("Pago")! Vaga do acompanhante garantida.'
+        : 'Pagamento estornado. A vaga foi liberada novamente.',
+      markAsPaid ? 'success' : 'warning'
+    );
+  }
+}
+
+// Sub-aba 2: Editar 28 Colegas
+function renderOrganizerDirectoryEditor() {
+  const container = $('org-directory-list');
+  container.innerHTML = appState.colleagues
+    .map(
+      (c, idx) => `
+      <div class="directory-row" data-dir-index="${idx}">
+        <span class="mono-pill">${escapeHtml(c.txId)}</span>
+        <input
+          type="text"
+          class="dir-name-input"
+          value="${escapeHtml(c.name)}"
+          placeholder="Nome completo do colega #${c.id}"
+          aria-label="Nome do colega ${c.txId}"
+          required
+        />
+        <input
+          type="email"
+          class="dir-email-input"
+          value="${escapeHtml(c.email)}"
+          placeholder="email@suti.gov.br"
+          aria-label="E-mail institucional do colega ${c.txId}"
+          required
+        />
+      </div>
+    `
+    )
+    .join('');
+}
+
+async function handleDirectorySave(event) {
+  event.preventDefault();
+  setAlert($('org-directory-error'), '');
+
+  const rows = Array.from(document.querySelectorAll('#org-directory-list .directory-row'));
+  const updates = rows.map((row, idx) => ({
+    id: idx + 1,
+    name: row.querySelector('.dir-name-input').value,
+    email: row.querySelector('.dir-email-input').value,
+  }));
+
+  const res = updateColleaguesDirectory(appState, updates);
+  if (!res.ok) {
+    setAlert($('org-directory-error'), res.error);
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
+      pin: appState.config.organizerPin,
+      subAction: 'updateDirectory',
+      data: { updates },
+    });
+    if (!remote.ok) {
+      setAlert($('org-directory-error'), remote.error || 'Erro ao salvar lista na planilha.');
+      return;
+    }
+  }
+
+  if (commitState(res.state)) {
+    showToast('Lista dos 28 colegas atualizada com sucesso!', 'success');
+  }
+}
+
+function handleApplyBulkImport() {
+  setAlert($('bulk-import-error'), '');
+  const raw = $('bulk-colleagues-textarea').value;
+  const parsed = parseBulkColleaguesText(raw);
+  if (!parsed.ok) {
+    setAlert($('bulk-import-error'), parsed.error);
+    return;
+  }
+
+  const rows = Array.from(document.querySelectorAll('#org-directory-list .directory-row'));
+  const limit = Math.min(rows.length, parsed.entries.length);
+  for (let i = 0; i < limit; i += 1) {
+    rows[i].querySelector('.dir-name-input').value = parsed.entries[i].name;
+    rows[i].querySelector('.dir-email-input').value = parsed.entries[i].email;
+  }
+
+  showToast(`${limit} colega(s) preenchidos nos campos abaixo. Clique em "Salvar Lista" para confirmar.`, 'info');
+  $('bulk-import-drawer').classList.add('is-hidden');
+}
+
+// Sub-aba 3: Configurações
+function populateSettingsForms() {
+  const cfg = appState.config;
+  $('cfg-pix-key').value = cfg.pixKey || '';
+  $('cfg-pix-name').value = cfg.pixReceiverName || '';
+  $('cfg-pix-city').value = cfg.pixReceiverCity || 'CUIABA';
+  updatePixSettingsLivePreview();
+
+  $('cfg-event-title').value = cfg.eventTitle || '';
+  $('cfg-event-subtitle').value = cfg.eventSubtitle || '';
+  $('cfg-event-date').value = cfg.eventDate || '';
+  $('cfg-event-location').value = cfg.eventLocation || '';
+  $('cfg-organizer-pin').value = cfg.organizerPin || '1234';
+
+  $('cfg-backend-url').value = cfg.backendUrl || '';
+  $('cfg-require-otp').checked = Boolean(cfg.requireEmailOtp);
+}
+
+function updatePixSettingsLivePreview() {
+  const key = $('cfg-pix-key').value.trim();
+  const normName = normalizePixText($('cfg-pix-name').value, 25) || 'EQUIPE SUTI';
+  const normCity = normalizePixText($('cfg-pix-city').value, 15) || 'CUIABA';
+
+  $('cfg-pix-name-preview').textContent = normName;
+  $('cfg-pix-name-len').textContent = String(normName.length);
+  $('cfg-pix-city-preview').textContent = normCity;
+  $('cfg-pix-city-len').textContent = String(normCity.length);
+
+  const previewEl = $('cfg-pix-test-preview');
+  if (!key) {
+    previewEl.classList.add('is-error');
+    previewEl.textContent = 'Informe uma Chave Pix para validar a geração do BR Code.';
+    return;
+  }
+
+  try {
+    const br = generatePixBrCode({
+      pixKey: key,
+      receiverName: normName,
+      receiverCity: normCity,
+      txId: 'FESTA01',
+      amount: COMPANION_PRICE,
+    });
+    const check = validatePixBrCode(br.payload);
+    if (check.valid) {
+      previewEl.classList.remove('is-error');
+      previewEl.textContent = `BR Code válido (R$ 45,00 · TxID FESTA01 · CRC16 ${br.crc}): ${br.payload}`;
+    } else {
+      previewEl.classList.add('is-error');
+      previewEl.textContent = check.error;
+    }
+  } catch (err) {
+    previewEl.classList.add('is-error');
+    previewEl.textContent = err.message;
+  }
+}
+
+async function handleSavePixSettings(event) {
+  event.preventDefault();
+  const pixKey = $('cfg-pix-key').value.trim();
+  const pixReceiverName = normalizePixText($('cfg-pix-name').value, 25) || 'EQUIPE SUTI';
+  const pixReceiverCity = normalizePixText($('cfg-pix-city').value, 15) || 'CUIABA';
+
+  if (!pixKey) {
+    showToast('Informe a Chave Pix do recebedor.', 'danger');
+    return;
+  }
+
+  const nextState = {
+    ...appState,
+    updatedAt: new Date().toISOString(),
+    config: {
+      ...appState.config,
+      pixKey,
+      pixReceiverName,
+      pixReceiverCity,
+    },
+  };
+
+  if (hasRemoteBackend()) {
+    await pushRemoteOrganizerAction(appState.config.backendUrl, {
+      pin: appState.config.organizerPin,
+      subAction: 'updateConfig',
+      data: { config: nextState.config },
+    });
+  }
+
+  if (commitState(nextState)) {
+    populateSettingsForms();
+    showToast('Configurações do Pix BR Code salvas!', 'success');
+  }
+}
+
+async function handleSaveEventSettings(event) {
+  event.preventDefault();
+  const newPin = $('cfg-organizer-pin').value.trim();
+  if (newPin.length < 4) {
+    showToast('O PIN do organizador deve ter pelo menos 4 caracteres.', 'danger');
+    return;
+  }
+
+  const oldPin = appState.config.organizerPin;
+  const nextState = {
+    ...appState,
+    updatedAt: new Date().toISOString(),
+    config: {
+      ...appState.config,
+      eventTitle: $('cfg-event-title').value.trim() || appState.config.eventTitle,
+      eventSubtitle: $('cfg-event-subtitle').value.trim() || appState.config.eventSubtitle,
+      eventDate: $('cfg-event-date').value.trim() || appState.config.eventDate,
+      eventLocation: $('cfg-event-location').value.trim() || appState.config.eventLocation,
+      organizerPin: newPin,
+    },
+  };
+
+  if (hasRemoteBackend()) {
+    await pushRemoteOrganizerAction(appState.config.backendUrl, {
+      pin: oldPin,
+      subAction: 'updateConfig',
+      data: { config: nextState.config },
+    });
+  }
+
+  if (commitState(nextState)) {
+    showToast('Dados do evento e PIN atualizados!', 'success');
+  }
+}
+
+async function handleSaveBackendSettings(event) {
+  event.preventDefault();
+  const backendUrl = $('cfg-backend-url').value.trim();
+  const requireEmailOtp = Boolean($('cfg-require-otp').checked && backendUrl);
+
+  const nextState = {
+    ...appState,
+    updatedAt: new Date().toISOString(),
+    config: {
+      ...appState.config,
+      backendUrl,
+      requireEmailOtp,
+    },
+  };
+
+  if (commitState(nextState)) {
+    showToast(
+      backendUrl
+        ? 'Integração com Google Apps Script salva!'
+        : 'Integração removida. Operando em Modo Local (localStorage).',
+      'success'
+    );
+    if (backendUrl) {
+      await syncFromRemoteIfConfigured(false);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Modais (Comprovante e Edição Rápida pelo Organizador)
+// ---------------------------------------------------------------------------
+function openReceiptModal(receipt, titleSuffix = '') {
+  if (!receipt) return;
+  const modal = $('receipt-modal');
+  const body = $('receipt-modal-body');
+  const downloadBtn = $('receipt-modal-download');
+
+  $('receipt-modal-title').textContent = titleSuffix
+    ? `Comprovante — ${titleSuffix}`
+    : 'Comprovante de Pagamento';
+
+  const sourceUrl = receipt.driveUrl || receipt.dataUrl;
+  if (!sourceUrl) {
+    body.innerHTML = '<div class="alert alert-warning">Arquivo do comprovante indisponível.</div>';
+    downloadBtn.classList.add('is-hidden');
+  } else if (receipt.driveUrl && !receipt.dataUrl) {
+    body.innerHTML = `<p style="margin-bottom:12px;">Comprovante hospedado no Google Drive: <strong>${escapeHtml(
+      receipt.name
+    )}</strong></p><a href="${escapeHtml(receipt.driveUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Abrir no Google Drive</a>`;
+    downloadBtn.classList.add('is-hidden');
+  } else if (receipt.type === 'application/pdf' || sourceUrl.startsWith('data:application/pdf')) {
+    body.innerHTML = `<iframe class="receipt-preview-pdf" src="${escapeHtml(sourceUrl)}" title="Prévia do comprovante PDF"></iframe>`;
+    downloadBtn.href = sourceUrl;
+    downloadBtn.download = receipt.name || 'comprovante.pdf';
+    downloadBtn.classList.remove('is-hidden');
+  } else {
+    body.innerHTML = `<img class="receipt-preview-img" src="${escapeHtml(sourceUrl)}" alt="Comprovante de pagamento Pix" />`;
+    downloadBtn.href = sourceUrl;
+    downloadBtn.download = receipt.name || 'comprovante.jpg';
+    downloadBtn.classList.remove('is-hidden');
+  }
+
+  modal.classList.remove('is-hidden');
+}
+
+function closeReceiptModal() {
+  $('receipt-modal').classList.add('is-hidden');
+  $('receipt-modal-body').innerHTML = '';
+}
+
+function openEditGuestModal(colleagueId) {
+  const colleague = appState.colleagues.find((c) => c.id === colleagueId);
+  if (!colleague) return;
+
+  $('edit-guest-id').value = String(colleague.id);
+  $('edit-guest-summary').innerHTML = `<strong>${escapeHtml(colleague.name)}</strong> · <code>${escapeHtml(
+    colleague.txId
+  )}</code><br/><small>${escapeHtml(colleague.email)}</small>`;
+  $('edit-guest-attendance').value = colleague.attendance;
+  $('edit-guest-has-companion').value = colleague.hasCompanion ? '1' : '0';
+  $('edit-guest-companion-name').value = colleague.companionName || '';
+  setAlert($('edit-guest-error'), '');
+
+  syncEditGuestModalFields();
+  $('edit-guest-modal').classList.remove('is-hidden');
+}
+
+function syncEditGuestModalFields() {
+  const isYes = $('edit-guest-attendance').value === ATTENDANCE.YES;
+  const hasComp = $('edit-guest-has-companion').value === '1';
+  $('edit-guest-companion-fields').classList.toggle('is-hidden', !isYes);
+  $('edit-guest-companion-name-group').classList.toggle('is-hidden', !(isYes && hasComp));
+}
+
+function closeEditGuestModal() {
+  $('edit-guest-modal').classList.add('is-hidden');
+}
+
+async function handleEditGuestModalSubmit(event) {
+  event.preventDefault();
+  setAlert($('edit-guest-error'), '');
+
+  const colleagueId = Number($('edit-guest-id').value);
+  const attendance = $('edit-guest-attendance').value;
+  const hasCompanion = attendance === ATTENDANCE.YES && $('edit-guest-has-companion').value === '1';
+  const companionName = hasCompanion ? $('edit-guest-companion-name').value.trim() : '';
+
+  const res = updateColleagueRsvp(
+    appState,
+    colleagueId,
+    { attendance, hasCompanion, companionName },
+    { allowOrganizerBypassReceipt: true }
+  );
+
+  if (!res.ok) {
+    setAlert($('edit-guest-error'), res.error);
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
+      pin: appState.config.organizerPin,
+      subAction: 'editColleagueRsvp',
+      data: { colleagueId, attendance, hasCompanion, companionName },
+    });
+    if (!remote.ok) {
+      setAlert($('edit-guest-error'), remote.error || 'Erro ao salvar no Google Sheets.');
+      return;
+    }
+  }
+
+  if (commitState(res.state)) {
+    closeEditGuestModal();
+    showToast('Registro atualizado pelo organizador!', 'success');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Exportação / Importação JSON e CSV
+// ---------------------------------------------------------------------------
+function handleExportCsv() {
+  const csv = exportStateToCsv(appState);
+  const dateTag = new Date().toISOString().slice(0, 10);
+  triggerDownload(`confraternizacao-suti-${dateTag}.csv`, csv, 'text/csv;charset=utf-8');
+  showToast('Planilha CSV exportada com sucesso!', 'success');
+}
+
+function handleExportJson() {
+  const json = JSON.stringify(appState, null, 2);
+  const dateTag = new Date().toISOString().slice(0, 10);
+  triggerDownload(`confraternizacao-suti-backup-${dateTag}.json`, json, 'application/json;charset=utf-8');
+  showToast('Backup JSON exportado com sucesso!', 'success');
+}
+
+async function handleImportJsonFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const validated = validateAndNormalizeImportedState(parsed);
+    if (!validated.ok) {
+      showToast(validated.error, 'danger');
+      return;
+    }
+
+    if (commitState(validated.state)) {
+      showToast('Backup JSON importado e validado com sucesso!', 'success');
+    }
+  } catch {
+    showToast('Arquivo JSON corrompido ou em formato inválido.', 'danger');
+  }
+}
+
+function handleResetState() {
+  const confirmed = window.confirm(
+    'Tem certeza que deseja reiniciar todos os dados locais? Todas as confirmações e comprovantes salvos neste navegador serão apagados.'
+  );
+  if (!confirmed) return;
+
+  const fresh = createInitialState();
+  colleagueSession = null;
+  saveColleagueSession(null);
+  if (commitState(fresh)) {
+    showToast('Estado inicial restaurado (28 colegas sem resposta · 7 vagas livres).', 'warning');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Renderização Completa & Registro de Eventos
+// ---------------------------------------------------------------------------
+function renderAll() {
+  renderHeaderAndHero();
+  renderDashboard();
+  if (activeView === 'colleague') {
+    renderColleagueView();
+  } else {
+    renderOrganizerView();
+  }
+}
+
+function bindEvents() {
+  // Navegação principal
+  $('nav-tab-colleague').addEventListener('click', () => switchMainView('colleague'));
+  $('nav-tab-organizer').addEventListener('click', () => switchMainView('organizer'));
+
+  // Login do Colega & OTP
+  $('colleague-email-form').addEventListener('submit', handleColleagueEmailSubmit);
+  $('colleague-otp-form').addEventListener('submit', handleColleagueOtpSubmit);
+  $('btn-back-to-email').addEventListener('click', () => {
+    pendingOtpEmail = null;
+    $('colleague-otp-form').classList.add('is-hidden');
+    $('colleague-email-form').classList.remove('is-hidden');
+  });
+
+  $('btn-colleague-logout').addEventListener('click', () => {
+    colleagueSession = null;
+    draftReceipt = null;
+    saveColleagueSession(null);
+    $('colleague-email-input').value = '';
+    setAlert($('colleague-login-error'), '');
+    renderColleagueView();
+  });
+
+  // Formulário RSVP do Colega
+  $('rsvp-attendance-yes').addEventListener('change', syncColleagueFormVisibility);
+  $('rsvp-attendance-no').addEventListener('change', syncColleagueFormVisibility);
+  $('companion-count-0').addEventListener('change', syncColleagueFormVisibility);
+  $('companion-count-1').addEventListener('change', syncColleagueFormVisibility);
+  $('colleague-rsvp-form').addEventListener('submit', handleColleagueRsvpSubmit);
+  $('btn-copy-pix').addEventListener('click', handleCopyPixCode);
+
+  // Upload e drag-and-drop de comprovante
+  const dropzone = $('receipt-dropzone');
+  $('receipt-file-input').addEventListener('change', (e) => processReceiptFile(e.target.files?.[0]));
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('is-dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('is-dragover');
+    processReceiptFile(e.dataTransfer?.files?.[0]);
+  });
+
+  $('btn-preview-my-receipt').addEventListener('click', () => {
+    const colleague = getActiveColleague();
+    openReceiptModal(draftReceipt, colleague ? `${colleague.name} (${colleague.txId})` : '');
+  });
+  $('btn-remove-my-receipt').addEventListener('click', () => {
+    draftReceipt = null;
+    renderDraftReceiptUI();
+  });
+
+  // Desbloqueio PIN do Organizador
+  $('organizer-pin-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    setAlert($('organizer-pin-error'), '');
+    const entered = $('organizer-pin-input').value.trim();
+    if (entered !== appState.config.organizerPin) {
+      setAlert($('organizer-pin-error'), 'PIN incorreto. Tente novamente (padrão inicial: 1234).');
+      return;
+    }
+    organizerUnlocked = true;
+    $('organizer-pin-input').value = '';
+    renderOrganizerView();
+    showToast('Modo Organizador desbloqueado!', 'success');
+  });
+
+  $('btn-lock-organizer').addEventListener('click', () => {
+    organizerUnlocked = false;
+    renderOrganizerView();
+    showToast('Modo Organizador bloqueado.', 'info');
+  });
+
+  // Sub-abas do Organizador
+  document.querySelectorAll('[data-org-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      activeOrgTab = tab.dataset.orgTab;
+      renderOrganizerView();
+    });
+  });
+
+  // Filtros e busca na tabela de convidados
+  $('org-search-input').addEventListener('input', (e) => {
+    orgSearchQuery = e.target.value;
+    renderOrganizerGuestsTable();
+  });
+
+  $('org-filter-pills').addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-filter]');
+    if (!pill) return;
+    orgFilter = pill.dataset.filter;
+    document.querySelectorAll('#org-filter-pills .filter-pill').forEach((btn) => {
+      btn.classList.toggle('is-active', btn === pill);
+    });
+    renderOrganizerGuestsTable();
+  });
+
+  // Delegação de eventos nas ações da tabela
+  $('org-guests-tbody').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const id = Number(btn.dataset.id);
+    const action = btn.dataset.action;
+
+    if (action === 'toggle-paid') {
+      handleTogglePaid(id, btn.dataset.target === 'true');
+    } else if (action === 'view-receipt') {
+      const colleague = appState.colleagues.find((c) => c.id === id);
+      if (colleague?.receipt) {
+        openReceiptModal(colleague.receipt, `${colleague.name} (${colleague.txId})`);
+      }
+    } else if (action === 'edit-guest') {
+      openEditGuestModal(id);
+    }
+  });
+
+  // Editor dos 28 colegas + importação em lote
+  $('org-directory-form').addEventListener('submit', handleDirectorySave);
+  $('btn-toggle-bulk-import').addEventListener('click', () => {
+    $('bulk-import-drawer').classList.toggle('is-hidden');
+  });
+  $('btn-cancel-bulk-import').addEventListener('click', () => {
+    $('bulk-import-drawer').classList.add('is-hidden');
+  });
+  $('btn-apply-bulk-import').addEventListener('click', handleApplyBulkImport);
+
+  // Configurações Pix, Evento, PIN e Backend GAS
+  $('cfg-pix-key').addEventListener('input', updatePixSettingsLivePreview);
+  $('cfg-pix-name').addEventListener('input', updatePixSettingsLivePreview);
+  $('cfg-pix-city').addEventListener('input', updatePixSettingsLivePreview);
+  $('org-pix-settings-form').addEventListener('submit', handleSavePixSettings);
+  $('org-event-settings-form').addEventListener('submit', handleSaveEventSettings);
+  $('org-backend-settings-form').addEventListener('submit', handleSaveBackendSettings);
+  $('btn-sync-from-backend').addEventListener('click', () => syncFromRemoteIfConfigured(false));
+
+  // Exportação / Importação / Reset
+  $('btn-export-csv').addEventListener('click', handleExportCsv);
+  $('btn-export-json').addEventListener('click', handleExportJson);
+  $('btn-import-json').addEventListener('click', () => $('import-json-input').click());
+  $('import-json-input').addEventListener('change', handleImportJsonFile);
+  $('btn-reset-state').addEventListener('click', handleResetState);
+
+  // Modais
+  $('btn-close-receipt-modal').addEventListener('click', closeReceiptModal);
+  $('btn-close-receipt-modal-footer').addEventListener('click', closeReceiptModal);
+  $('receipt-modal').addEventListener('click', (e) => {
+    if (e.target === $('receipt-modal')) closeReceiptModal();
+  });
+
+  $('btn-close-edit-modal').addEventListener('click', closeEditGuestModal);
+  $('btn-cancel-edit-modal').addEventListener('click', closeEditGuestModal);
+  $('edit-guest-modal').addEventListener('click', (e) => {
+    if (e.target === $('edit-guest-modal')) closeEditGuestModal();
+  });
+  $('edit-guest-attendance').addEventListener('change', syncEditGuestModalFields);
+  $('edit-guest-has-companion').addEventListener('change', syncEditGuestModalFields);
+  $('org-edit-guest-form').addEventListener('submit', handleEditGuestModalSubmit);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeReceiptModal();
+      closeEditGuestModal();
+    }
+  });
+
+  // Sincronização em tempo real entre múltiplas abas do navegador
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY) {
+      appState = loadLocalState();
+      renderAll();
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Inicialização
+// ---------------------------------------------------------------------------
+function init() {
+  bindEvents();
+  const activeColleague = getActiveColleague();
+  if (activeColleague) {
+    populateColleagueFormFromState(activeColleague);
+  }
+  renderAll();
+  syncFromRemoteIfConfigured(true);
+}
+
+init();
+
+})();
+</script>
+</body>
+</html>

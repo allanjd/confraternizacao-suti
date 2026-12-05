@@ -1,0 +1,73 @@
+# Confraternização da Equipe SUTI — Controle de Convidados e Vagas
+
+Aplicação web completa, responsiva e pronta para uso para gerenciar a lista de convidados, controle dinâmico de vagas (35 vagas totais / 28 colegas prioritários SUTI), geração de **Pix Copia e Cola + QR Code (padrão BR Code / Banco Central)** e gestão pelo organizador.
+
+## Funcionalidades Implementadas
+
+### 1. Regras de Negócio — Capacidade, Prioridade e Vagas
+- **Capacidade máxima total:** `35` vagas rigorosamente travadas.
+- **28 colegas prioritários e isentos:** lista pré-cadastrada e editável; cada colega ocupa `1` vaga quando confirma `"Vou"` ou mantém `1` vaga reservada enquanto está `"Sem resposta"`.
+- **Reserva inicial:** 28 vagas reservadas para colegas e **7 vagas imediatas** para acompanhantes.
+- **Liberação dinâmica de vagas:** cada colega que registrar `"Não vou"` libera automaticamente `+1` vaga disponível para acompanhante pago.
+- **Acompanhantes (`R$ 45,00`, máx. 1 por colega):**
+  - A vaga só é efetivamente consumida/garantida após o organizador marcar como **`"Pago"`**.
+  - Sem pagamento confirmado, fica em **`"Aguardando Pagamento"`** se houver vagas livres (`> 0`), ou automaticamente em **`"Fila de Espera"`** se todas as 35 vagas estiverem ocupadas/reservadas.
+- **Trava de capacidade máxima:** bloqueia confirmação de pagamento de acompanhantes (e reativação de desistentes) quando `35 - confirmados - semResposta - acompanhantesPagos === 0`.
+
+### 2. Painel de Resumo (Dashboard) em Tempo Real
+- 6 cartões de KPI em tempo real (`Capacidade Total`, `Colegas Confirmados`, `Desistências`, `Sem Resposta`, `Acompanhantes Pagos`, `Vagas Livres p/ Acompanhantes`) + barra visual de distribuição das 35 vagas.
+
+### 3. Área do Colega
+- Validação estrita do e-mail institucional contra a lista oficial dos 28 colegas (com suporte a código **OTP por e-mail** via Google Apps Script).
+- Escolha clara entre **`"Vou"`** e **`"Não vou"`**.
+- Opção de `0` ou `1` acompanhante com **Nome Completo** e **anexo obrigatório do comprovante** (imagem PNG/JPG/WebP com compressão automática ou PDF).
+
+### 4. Pix Copia e Cola (Padrão EMV / Banco Central) + QR Code
+- Configurável no Modo Organizador: **Chave Pix**, **Nome do Recebedor** (normalizado sem acentos, máx. 25 caracteres) e **Cidade** (normalizada sem acentos, máx. 15 caracteres, padrão `CUIABA`).
+- Geração automática de payload BR Code válido com valor fixo `45.00`, identificador curto único por colega (`FESTA01` até `FESTA28`), cálculo exato de **CRC16-CCITT (`0x1021`)**, **QR Code SVG** e botão **"Copiar Código Pix"**.
+
+### 5. Modo Organizador (PIN padrão: `1234`)
+- Tabela completa dos 28 colegas com busca e filtros por status (`Vou`, `Não vou`, `Sem resposta`, `Aguardando Pgto`, `Pagos`, `Fila de Espera`).
+- Visualização de comprovantes anexados (imagem ou PDF) em modal.
+- Botão rápido para confirmar **`"Pago"`** ou estornar, bloqueado automaticamente em lotação máxima (`35/35`).
+- Editor direto dos 28 colegas (nome e e-mail institucional) + **importação rápida em lote** colada do Excel/CSV.
+- Exportação **CSV** (UTF-8 BOM compatível com Excel pt-BR), exportação/importação **JSON** com validação de capacidade, e integração pronta com **Google Apps Script + Google Sheets/Drive**.
+
+---
+
+## Como Usar e Publicar
+
+### Opção A — GitHub Pages (Pronto para compartilhar o link)
+O repositório inclui o workflow `.github/workflows/pages.yml` que executa os testes automatizados e publica a aplicação automaticamente no GitHub Pages:
+- URL publicada: `https://allanjd.github.io/confraternizacao-suti/`
+
+### Opção B — Compartilhamento em Tempo Real com Google Sheets, Google Drive e OTP por E-mail
+Para que todos os 28 colegas compartilhem o mesmo banco de dados em tempo real (com trava atômica via `LockService`, salvamento de comprovantes no Google Drive e envio real de código OTP por e-mail):
+1. Crie uma planilha nova no [Google Sheets](https://sheets.google.com).
+2. Abra **Extensões → Apps Script** e substitua o conteúdo pelo arquivo [`backend/Code.gs`](./backend/Code.gs).
+3. Clique em **Implantar → Nova implantação → App da Web**:
+   - **Executar como:** Eu (organizador)
+   - **Quem tem acesso:** Qualquer pessoa
+4. Autorize as permissões (Planilhas, Drive e envio de e-mail) e copie a URL `https://script.google.com/macros/s/.../exec`.
+5. No site publicado, abra o **Modo Organizador** (PIN `1234`) → **Pix & Configurações**, cole a URL do Web App e clique em **Salvar Integração**.
+
+### Opção C — Arquivo Único Portátil (Offline / Intranet)
+O arquivo [`standalone/confraternizacao-suti.html`](./standalone/confraternizacao-suti.html) contém toda a aplicação em um único arquivo HTML autossuficiente. Para regenerá-lo após edições:
+
+```bash
+npm run build:single
+```
+
+## Testes Automatizados
+
+Requer Node.js 20+:
+
+```bash
+npm test
+```
+
+Os testes cobrem:
+- Invariantes de capacidade (35 vagas / 28 colegas / 7 vagas iniciais / liberação dinâmica por desistência / fila de espera / bloqueio de confirmação quando lotado);
+- Validação estrita de e-mail institucional, comprovante obrigatório e importação JSON;
+- Geração de Pix BR Code EMV, normalização de caracteres, TxID `FESTA01`..`FESTA28` e vetor oficial CRC16-CCITT (`0x1021`);
+- Codificação de QR Code ISO/IEC 18004 e exportação CSV UTF-8 BOM.

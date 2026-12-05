@@ -1,0 +1,105 @@
+/**
+ * Constantes e dados iniciais da Confraternização da Equipe SUTI.
+ */
+
+export const MAX_CAPACITY = 35;
+export const COLLEAGUE_COUNT = 28;
+export const COMPANION_PRICE = 45.0;
+export const DEFAULT_ORGANIZER_PIN = '1234';
+export const STORAGE_KEY = 'suti_confraternizacao_state_v1';
+export const SESSION_STORAGE_KEY = 'suti_confraternizacao_session_v1';
+
+export const ATTENDANCE = Object.freeze({
+  UNANSWERED: 'sem_resposta',
+  YES: 'vou',
+  NO: 'nao_vou',
+});
+
+export const COMPANION_STATUS = Object.freeze({
+  NONE: 'sem_acompanhante',
+  AWAITING_PAYMENT: 'aguardando_pagamento',
+  PAID: 'pago',
+  WAITLIST: 'fila_de_espera',
+});
+
+/**
+ * Formata o TxID único e curto de cada colega: FESTA01 .. FESTA28.
+ * @param {number} index - Número de 1 a 28
+ * @returns {string}
+ */
+export function formatTxId(index) {
+  return `FESTA${String(index).padStart(2, '0')}`;
+}
+
+/**
+ * Lista pré-cadastrada editável dos 28 colegas prioritários e isentos da equipe SUTI.
+ * O organizador pode editar nomes e e-mails institucionais diretamente no Modo Organizador.
+ */
+export const DEFAULT_COLLEAGUES_SEED = [
+  { id: 1, name: 'Ana Paula Silva', email: 'ana.silva@suti.gov.br' },
+  { id: 2, name: 'Bruno Henrique Costa', email: 'bruno.costa@suti.gov.br' },
+  { id: 3, name: 'Camila Ferreira Souza', email: 'camila.souza@suti.gov.br' },
+  { id: 4, name: 'Daniel Augusto Lima', email: 'daniel.lima@suti.gov.br' },
+  { id: 5, name: 'Eduarda Martins Rocha', email: 'eduarda.rocha@suti.gov.br' },
+  { id: 6, name: 'Felipe Almeida Santos', email: 'felipe.santos@suti.gov.br' },
+  { id: 7, name: 'Gabriela Oliveira Pereira', email: 'gabriela.pereira@suti.gov.br' },
+  { id: 8, name: 'Henrique Carvalho Gomes', email: 'henrique.gomes@suti.gov.br' },
+  { id: 9, name: 'Isabela Ribeiro Mendes', email: 'isabela.mendes@suti.gov.br' },
+  { id: 10, name: 'João Pedro Araújo', email: 'joao.araujo@suti.gov.br' },
+  { id: 11, name: 'Karina Nascimento Dias', email: 'karina.dias@suti.gov.br' },
+  { id: 12, name: 'Lucas Rodrigues Barbosa', email: 'lucas.barbosa@suti.gov.br' },
+  { id: 13, name: 'Mariana Teixeira Cardoso', email: 'mariana.cardoso@suti.gov.br' },
+  { id: 14, name: 'Nathan Vieira Correia', email: 'nathan.correia@suti.gov.br' },
+  { id: 15, name: 'Olívia Castro Moreira', email: 'olivia.moreira@suti.gov.br' },
+  { id: 16, name: 'Paulo César Nogueira', email: 'paulo.nogueira@suti.gov.br' },
+  { id: 17, name: 'Rafaela Duarte Azevedo', email: 'rafaela.azevedo@suti.gov.br' },
+  { id: 18, name: 'Rodrigo Monteiro Freitas', email: 'rodrigo.freitas@suti.gov.br' },
+  { id: 19, name: 'Sabrina Lopes Cavalcanti', email: 'sabrina.cavalcanti@suti.gov.br' },
+  { id: 20, name: 'Thiago Borges Pinto', email: 'thiago.pinto@suti.gov.br' },
+  { id: 21, name: 'Vanessa Rezende Moura', email: 'vanessa.moura@suti.gov.br' },
+  { id: 22, name: 'Vinícius Andrade Farias', email: 'vinicius.farias@suti.gov.br' },
+  { id: 23, name: 'Wagner Peixoto Batista', email: 'wagner.batista@suti.gov.br' },
+  { id: 24, name: 'Yasmin Queiroz Tavares', email: 'yasmin.tavares@suti.gov.br' },
+  { id: 25, name: 'André Luiz Siqueira', email: 'andre.siqueira@suti.gov.br' },
+  { id: 26, name: 'Beatriz Fonseca Aguiar', email: 'beatriz.aguiar@suti.gov.br' },
+  { id: 27, name: 'Carlos Eduardo Ramos', email: 'carlos.ramos@suti.gov.br' },
+  { id: 28, name: 'Débora Santana Machado', email: 'debora.machado@suti.gov.br' },
+];
+
+export const DEFAULT_CONFIG = Object.freeze({
+  eventTitle: 'Confraternização da Equipe SUTI',
+  eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
+  eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
+  eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+  organizerPin: DEFAULT_ORGANIZER_PIN,
+  pixKey: 'confraternizacao.suti@exemplo.gov.br',
+  pixReceiverName: 'EQUIPE SUTI',
+  pixReceiverCity: 'CUIABA',
+  backendUrl: '',
+  requireEmailOtp: false,
+});
+
+/**
+ * Cria um objeto de estado inicial limpo com os 28 colegas sem resposta
+ * (28 vagas reservadas + 7 vagas livres iniciais para acompanhantes = 35).
+ */
+export function createInitialState() {
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    config: { ...DEFAULT_CONFIG },
+    colleagues: DEFAULT_COLLEAGUES_SEED.map((item) => ({
+      id: item.id,
+      txId: formatTxId(item.id),
+      name: item.name,
+      email: item.email,
+      attendance: ATTENDANCE.UNANSWERED,
+      hasCompanion: false,
+      companionName: '',
+      companionPaid: false,
+      companionRequestedAt: null,
+      receipt: null,
+      updatedAt: null,
+    })),
+  };
+}

@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confraternização da Equipe SUTI — Controle de Vagas e Convidados</title>
+  <meta
+    name="description"
+    content="Sistema oficial para confirmação de presença, controle dinâmico das 35 vagas da equipe SUTI, geração de Pix BR Code (R$ 45,00) e gestão pelo organizador."
+  />
+  <meta name="theme-color" content="#1D4ED8" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./src/css/styles.css" />
+</head>
+<body>
+  <!-- Cabeçalho Principal -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-tag">EQUIPE SUTI</span>
+          <span class="brand-title" id="header-event-title">Confraternização da Equipe SUTI</span>
+        </div>
+      </div>
+
+      <nav class="primary-nav" aria-label="Navegação principal">
+        <button type="button" class="nav-tab is-active" id="nav-tab-colleague" data-view="colleague" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span>Área do Colega</span>
+        </button>
+        <button type="button" class="nav-tab" id="nav-tab-organizer" data-view="organizer" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <span>Modo Organizador</span>
+        </button>
+      </nav>
+
+      <div class="sync-indicator" id="sync-indicator" title="Origem de persistência dos dados">
+        <span class="sync-dot" aria-hidden="true"></span>
+        <span id="sync-indicator-text">Modo Local</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Faixa do Evento -->
+    <section class="event-hero" aria-labelledby="hero-title">
+      <div class="event-hero-main">
+        <h1 id="hero-title">Confraternização da Equipe SUTI</h1>
+        <p class="event-subtitle" id="hero-subtitle">Lista oficial de presença e controle dinâmico de vagas</p>
+        <div class="event-meta">
+          <span class="meta-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span id="hero-date">Sexta-feira, 18 de Dezembro · 19h00</span>
+          </span>
+          <span class="meta-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+            <span id="hero-location">Espaço de Eventos · Cuiabá - MT</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="event-rules-chip">
+        <div class="rule-line"><strong>35 vagas</strong> no total</div>
+        <div class="rule-line"><strong>28 colegas SUTI</strong> prioritários e isentos</div>
+        <div class="rule-line"><strong>R$ 45,00</strong> por acompanhante (máx. 1)</div>
+      </div>
+    </section>
+
+    <!-- Painel de Resumo (Dashboard) em Tempo Real -->
+    <section class="dashboard-section" aria-label="Painel de resumo de vagas em tempo real">
+      <div class="section-heading-row">
+        <h2>Painel de Vagas em Tempo Real</h2>
+        <span class="capacity-pill" id="capacity-status-pill">Vagas disponíveis</span>
+      </div>
+
+      <div class="kpi-grid">
+        <article class="kpi-card kpi-blue" id="kpi-card-total">
+          <span class="kpi-label">Capacidade Total</span>
+          <strong class="kpi-value" id="metric-capacidade-total">35</strong>
+          <span class="kpi-foot">Limite máximo da festa</span>
+        </article>
+
+        <article class="kpi-card kpi-green" id="kpi-card-confirmed">
+          <span class="kpi-label">Colegas Confirmados</span>
+          <strong class="kpi-value" id="metric-colegas-confirmados">0</strong>
+          <span class="kpi-foot">Responderam &ldquo;Vou&rdquo; (isentos)</span>
+        </article>
+
+        <article class="kpi-card kpi-red" id="kpi-card-declined">
+          <span class="kpi-label">Desistências</span>
+          <strong class="kpi-value" id="metric-desistencias">0</strong>
+          <span class="kpi-foot" id="metric-desistencias-foot">&ldquo;Não vou&rdquo; (+0 vagas liberadas)</span>
+        </article>
+
+        <article class="kpi-card kpi-yellow" id="kpi-card-unanswered">
+          <span class="kpi-label">Sem Resposta</span>
+          <strong class="kpi-value" id="metric-sem-resposta">28</strong>
+          <span class="kpi-foot">Vagas ainda reservadas</span>
+        </article>
+
+        <article class="kpi-card kpi-green" id="kpi-card-paid">
+          <span class="kpi-label">Acompanhantes Pagos</span>
+          <strong class="kpi-value" id="metric-acompanhantes-pagos">0</strong>
+          <span class="kpi-foot" id="metric-arrecadacao-foot">R$ 0,00 confirmados</span>
+        </article>
+
+        <article class="kpi-card kpi-highlight" id="kpi-card-free">
+          <span class="kpi-label">Vagas Livres p/ Acompanhantes</span>
+          <strong class="kpi-value" id="metric-vagas-livres">7</strong>
+          <span class="kpi-foot" id="metric-vagas-livres-foot">Disponíveis agora</span>
+        </article>
+      </div>
+
+      <!-- Barra de Ocupação das 35 Vagas -->
+      <div class="occupancy-card">
+        <div class="occupancy-header">
+          <span class="occupancy-title">Distribuição das 35 vagas</span>
+          <span class="occupancy-summary" id="occupancy-summary-text">28 / 35 ocupadas ou reservadas · 7 livres</span>
+        </div>
+        <div class="occupancy-bar" role="progressbar" aria-valuemin="0" aria-valuemax="35" aria-valuenow="28" id="occupancy-bar">
+          <div class="bar-seg seg-confirmed" id="bar-seg-confirmed" style="width: 0%"></div>
+          <div class="bar-seg seg-unanswered" id="bar-seg-unanswered" style="width: 80%"></div>
+          <div class="bar-seg seg-paid" id="bar-seg-paid" style="width: 0%"></div>
+          <div class="bar-seg seg-free" id="bar-seg-free" style="width: 20%"></div>
+        </div>
+        <div class="occupancy-legend">
+          <span class="legend-item"><i class="dot dot-green"></i> Colegas &ldquo;Vou&rdquo;</span>
+          <span class="legend-item"><i class="dot dot-yellow"></i> Sem resposta (reservadas)</span>
+          <span class="legend-item"><i class="dot dot-blue"></i> Acompanhantes pagos</span>
+          <span class="legend-item"><i class="dot dot-free"></i> Vagas livres</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VISÃO 1: ÁREA DO COLEGA                                          -->
+    <!-- ================================================================ -->
+    <section id="panel-colleague" class="view-panel" aria-label="Área do Colega">
+      <!-- Estado A: Identificação por E-mail Institucional -->
+      <div id="colleague-login-view" class="colleague-grid">
+        <div class="card card-elevated">
+          <div class="card-header">
+            <h3>Identificação Institucional</h3>
+            <p>
+              Informe seu e-mail institucional cadastrado na lista dos 28 colegas da equipe SUTI para confirmar sua presença em seu próprio nome.
+            </p>
+          </div>
+
+          <form id="colleague-email-form" class="form-stack" novalidate>
+            <div class="form-group">
+              <label for="colleague-email-input">E-mail institucional</label>
+              <input
+                type="email"
+                id="colleague-email-input"
+                name="email"
+                placeholder="Ex.: ana.silva@suti.gov.br"
+                autocomplete="email"
+                required
+              />
+              <small class="field-hint" id="colleague-auth-mode-hint">
+                Validação estrita contra a lista oficial dos 28 colegas cadastrados.
+              </small>
+            </div>
+
+            <div class="alert alert-danger is-hidden" id="colleague-login-error" role="alert"></div>
+
+            <button type="submit" class="btn btn-primary btn-lg" id="btn-colleague-continue">
+              Continuar com meu e-mail
+            </button>
+          </form>
+
+          <!-- Passo OTP (exibido quando backend GAS com OTP por e-mail está ativo) -->
+          <form id="colleague-otp-form" class="form-stack is-hidden" novalidate>
+            <div class="alert alert-info">
+              Enviamos um código de 6 dígitos para <strong id="otp-target-email"></strong>. Digite o código abaixo para validar sua sessão.
+            </div>
+            <div class="form-group">
+              <label for="colleague-otp-input">Código de verificação (OTP)</label>
+              <input
+                type="text"
+                id="colleague-otp-input"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                required
+              />
+            </div>
+            <div class="alert alert-danger is-hidden" id="colleague-otp-error" role="alert"></div>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary" id="btn-verify-otp">Validar código</button>
+              <button type="button" class="btn btn-ghost" id="btn-back-to-email">Trocar e-mail</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Cartão Informativo de Regras Transparentes -->
+        <aside class="card card-soft">
+          <h3>Como funcionam as vagas</h3>
+          <ul class="rules-list">
+            <li>
+              <span class="rule-badge badge-green">Prioridade</span>
+              <div>
+                <strong>28 colegas isentos:</strong> sua vaga já nasce reservada automaticamente, sem custo.
+              </div>
+            </li>
+            <li>
+              <span class="rule-badge badge-blue">Dinâmico</span>
+              <div>
+                <strong>Desistência libera vaga:</strong> se um colega registrar <em>&ldquo;Não vou&rdquo;</em>, a vaga dele é liberada imediatamente (+1 vaga para acompanhante).
+              </div>
+            </li>
+            <li>
+              <span class="rule-badge badge-yellow">Pix R$ 45</span>
+              <div>
+                <strong>Acompanhante (máx. 1):</strong> gere o Pix Copia e Cola com seu identificador exclusivo (<code>FESTA01</code>–<code>FESTA28</code>) e anexe o comprovante.
+              </div>
+            </li>
+            <li>
+              <span class="rule-badge badge-red">Limite 35</span>
+              <div>
+                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida quando o organizador confirmar o status <strong>Pago</strong>. Sem vagas livres no momento, o pedido fica na <strong>Fila de Espera</strong>.
+              </div>
+            </li>
+          </ul>
+        </aside>
+      </div>
+
+      <!-- Estado B: Formulário de Confirmação do Colega Identificado -->
+      <div id="colleague-rsvp-view" class="is-hidden">
+        <div class="card card-elevated rsvp-card">
+          <div class="colleague-identity-bar">
+            <div class="identity-info">
+              <div class="identity-avatar" id="colleague-avatar" aria-hidden="true">AS</div>
+              <div>
+                <div class="identity-name-row">
+                  <h3 id="colleague-display-name">Nome do Colega</h3>
+                  <span class="mono-pill" id="colleague-txid-badge">FESTA01</span>
+                </div>
+                <p class="identity-email" id="colleague-display-email">colega@suti.gov.br</p>
+              </div>
+            </div>
+            <div class="identity-actions">
+              <span class="status-badge" id="colleague-current-status-badge">Sem resposta</span>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-colleague-logout">
+                Trocar colega
+              </button>
+            </div>
+          </div>
+
+          <form id="colleague-rsvp-form" class="form-stack" novalidate>
+            <!-- Escolha de Presença -->
+            <fieldset class="choice-fieldset">
+              <legend>Você vai participar da confraternização?</legend>
+              <div class="attendance-options">
+                <label class="choice-card choice-green" for="rsvp-attendance-yes">
+                  <input type="radio" name="attendance" id="rsvp-attendance-yes" value="vou" />
+                  <span class="choice-content">
+                    <span class="choice-title">Sim, eu vou!</span>
+                    <span class="choice-desc">Vaga prioritária confirmada (isento de pagamento)</span>
+                  </span>
+                </label>
+
+                <label class="choice-card choice-red" for="rsvp-attendance-no">
+                  <input type="radio" name="attendance" id="rsvp-attendance-no" value="nao_vou" />
+                  <span class="choice-content">
+                    <span class="choice-title">Não vou</span>
+                    <span class="choice-desc">Libera automaticamente +1 vaga para acompanhante pago</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Bloco de Acompanhante (exibido apenas se "Vou") -->
+            <div id="companion-section" class="companion-section is-hidden">
+              <fieldset class="choice-fieldset">
+                <legend>Deseja levar acompanhante? (R$ 45,00 · máximo 1)</legend>
+                <div class="companion-count-options">
+                  <label class="radio-pill" for="companion-count-0">
+                    <input type="radio" name="companionCount" id="companion-count-0" value="0" checked />
+                    <span><strong>0</strong> — Vou sozinho(a)</span>
+                  </label>
+                  <label class="radio-pill" for="companion-count-1">
+                    <input type="radio" name="companionCount" id="companion-count-1" value="1" />
+                    <span><strong>1</strong> — Levar 1 acompanhante (R$ 45,00)</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <!-- Detalhes do Acompanhante + Pix + Comprovante -->
+              <div id="companion-details-block" class="companion-details is-hidden">
+                <div class="alert" id="companion-dynamic-status-banner" role="status"></div>
+
+                <div class="form-group">
+                  <label for="companion-name-input">Nome completo do acompanhante *</label>
+                  <input
+                    type="text"
+                    id="companion-name-input"
+                    name="companionName"
+                    placeholder="Digite o nome completo do acompanhante"
+                    maxlength="120"
+                  />
+                </div>
+
+                <!-- Bloco Pix Copia e Cola (BR Code BACEN) -->
+                <div class="pix-box" id="pix-payment-box">
+                  <div class="pix-box-header">
+                    <div>
+                      <h4>Pagamento via Pix — R$ 45,00</h4>
+                      <p>Padrão BR Code (Banco Central) com identificador exclusivo do seu cadastro.</p>
+                    </div>
+                    <span class="mono-pill mono-pill-lg" id="pix-txid-display">FESTA01</span>
+                  </div>
+
+                  <div class="alert alert-warning is-hidden" id="pix-missing-key-warning">
+                    A Chave Pix ainda não foi configurada pelo organizador. Solicite o cadastro no Modo Organizador antes de efetuar o pagamento.
+                  </div>
+
+                  <div class="pix-content-grid" id="pix-generated-content">
+                    <div class="pix-qr-column">
+                      <div class="pix-qr-frame" id="pix-qr-container" aria-label="QR Code Pix"></div>
+                      <span class="pix-qr-caption">Escaneie no app do banco</span>
+                    </div>
+
+                    <div class="pix-details-column">
+                      <dl class="pix-meta-list">
+                        <div>
+                          <dt>Recebedor</dt>
+                          <dd id="pix-meta-receiver">EQUIPE SUTI</dd>
+                        </div>
+                        <div>
+                          <dt>Cidade</dt>
+                          <dd id="pix-meta-city">CUIABA</dd>
+                        </div>
+                        <div>
+                          <dt>Chave Pix</dt>
+                          <dd id="pix-meta-key" class="mono-text">—</dd>
+                        </div>
+                        <div>
+                          <dt>Valor / TxID</dt>
+                          <dd><strong>R$ 45,00</strong> · <code id="pix-meta-txid">FESTA01</code></dd>
+                        </div>
+                      </dl>
+
+                      <div class="form-group pix-code-group">
+                        <label for="pix-payload-output">Pix Copia e Cola (EMV / CRC16-CCITT)</label>
+                        <textarea
+                          id="pix-payload-output"
+                          rows="3"
+                          readonly
+                          aria-label="Código Pix Copia e Cola"
+                        ></textarea>
+                      </div>
+
+                      <div class="btn-row">
+                        <button type="button" class="btn btn-primary" id="btn-copy-pix">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                          </svg>
+                          <span id="btn-copy-pix-label">Copiar Código Pix</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Anexo Obrigatório do Comprovante -->
+                <div class="receipt-upload-box" id="receipt-upload-box">
+                  <div class="receipt-upload-header">
+                    <label for="receipt-file-input">Comprovante de pagamento Pix (Imagem ou PDF) *</label>
+                    <span class="required-chip">Obrigatório</span>
+                  </div>
+
+                  <div class="dropzone" id="receipt-dropzone">
+                    <input
+                      type="file"
+                      id="receipt-file-input"
+                      accept="image/png,image/jpeg,image/webp,application/pdf"
+                    />
+                    <div class="dropzone-copy">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                      </svg>
+                      <span><strong>Clique para anexar</strong> ou arraste o comprovante (PNG, JPG, WebP ou PDF)</span>
+                    </div>
+                  </div>
+
+                  <div class="receipt-attached-bar is-hidden" id="receipt-attached-bar">
+                    <div class="receipt-file-meta">
+                      <span class="receipt-file-icon" aria-hidden="true">✓</span>
+                      <div>
+                        <strong id="receipt-file-name">comprovante.png</strong>
+                        <small id="receipt-file-size">120 KB</small>
+                      </div>
+                    </div>
+                    <div class="btn-row">
+                      <button type="button" class="btn btn-outline btn-sm" id="btn-preview-my-receipt">
+                        Visualizar
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-my-receipt">
+                        Remover
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="alert alert-danger is-hidden" id="colleague-rsvp-error" role="alert"></div>
+
+            <div class="form-footer-actions">
+              <button type="submit" class="btn btn-primary btn-lg" id="btn-save-rsvp">
+                Salvar Confirmação
+              </button>
+              <span class="saved-timestamp" id="colleague-last-updated"></span>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VISÃO 2: MODO ORGANIZADOR                                        -->
+    <!-- ================================================================ -->
+    <section id="panel-organizer" class="view-panel is-hidden" aria-label="Modo Organizador">
+      <!-- Tela de Bloqueio por PIN -->
+      <div id="organizer-lock-view" class="lock-card-wrapper">
+        <div class="card card-elevated lock-card">
+          <div class="lock-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          </div>
+          <h3>Acesso ao Modo Organizador</h3>
+          <p>Digite o PIN do organizador para gerenciar pagamentos, editar os 28 colegas, configurar o Pix e exportar dados.</p>
+
+          <form id="organizer-pin-form" class="form-stack" novalidate>
+            <div class="form-group">
+              <label for="organizer-pin-input">PIN do Organizador</label>
+              <input
+                type="password"
+                id="organizer-pin-input"
+                inputmode="numeric"
+                placeholder="Digite o PIN (padrão: 1234)"
+                autocomplete="current-password"
+                required
+              />
+            </div>
+            <div class="alert alert-danger is-hidden" id="organizer-pin-error" role="alert"></div>
+            <button type="submit" class="btn btn-primary btn-lg" id="btn-unlock-organizer">
+              Desbloquear Painel
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Painel Desbloqueado do Organizador -->
+      <div id="organizer-unlocked-view" class="is-hidden">
+        <div class="organizer-toolbar">
+          <div class="subnav-tabs" role="tablist" aria-label="Seções do organizador">
+            <button type="button" class="subnav-tab is-active" id="org-tab-guests" data-org-tab="guests" role="tab" aria-selected="true">
+              Convidados (28)
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-directory" data-org-tab="directory" role="tab" aria-selected="false">
+              Editar 28 Colegas
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-settings" data-org-tab="settings" role="tab" aria-selected="false">
+              Pix &amp; Configurações
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-export" data-org-tab="export" role="tab" aria-selected="false">
+              Exportar / Importar
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-lock-organizer">
+            Bloquear
+          </button>
+        </div>
+
+        <!-- SUB-ABA 1: TABELA DE CONVIDADOS E VALIDAÇÃO DE PAGAMENTO -->
+        <div id="org-panel-guests" class="org-subpanel">
+          <div class="card card-elevated">
+            <div class="table-controls">
+              <div class="search-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"/>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input
+                  type="search"
+                  id="org-search-input"
+                  placeholder="Buscar nome, e-mail, acompanhante ou FESTA01..."
+                  aria-label="Buscar convidados"
+                />
+              </div>
+
+              <div class="filter-pills" id="org-filter-pills" role="group" aria-label="Filtrar por status">
+                <button type="button" class="filter-pill is-active" data-filter="all">Todos</button>
+                <button type="button" class="filter-pill" data-filter="vou">Vou</button>
+                <button type="button" class="filter-pill" data-filter="nao_vou">Não vou</button>
+                <button type="button" class="filter-pill" data-filter="sem_resposta">Sem resposta</button>
+                <button type="button" class="filter-pill" data-filter="aguardando_pagamento">Aguardando Pgto</button>
+                <button type="button" class="filter-pill" data-filter="pago">Pagos</button>
+                <button type="button" class="filter-pill" data-filter="fila_de_espera">Fila de Espera</button>
+              </div>
+            </div>
+
+            <div class="table-meta-bar">
+              <span id="org-table-count">Exibindo 28 de 28 colegas</span>
+              <span id="org-capacity-guard-note"></span>
+            </div>
+
+            <div class="table-scroll">
+              <table class="guests-table" id="org-guests-table">
+                <thead>
+                  <tr>
+                    <th>TxID</th>
+                    <th>Colega &amp; E-mail Institucional</th>
+                    <th>Presença</th>
+                    <th>Acompanhante</th>
+                    <th>Status Acomp.</th>
+                    <th>Comprovante</th>
+                    <th class="col-actions">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="org-guests-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 2: EDITAR LISTA DOS 28 COLEGAS -->
+        <div id="org-panel-directory" class="org-subpanel is-hidden">
+          <div class="card card-elevated">
+            <div class="card-header-row">
+              <div>
+                <h3>Lista Oficial dos 28 Colegas SUTI</h3>
+                <p>Edite nomes e e-mails institucionais diretamente. Os identificadores <code>FESTA01</code> a <code>FESTA28</code> são mantidos automaticamente.</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-bulk-import">
+                Importação rápida em lote
+              </button>
+            </div>
+
+            <!-- Importação em lote colada do Excel/CSV -->
+            <div id="bulk-import-drawer" class="bulk-drawer is-hidden">
+              <label for="bulk-colleagues-textarea">
+                Cole até 28 linhas no formato <code>Nome Completo; email@instituicao.gov.br</code> (ou copie direto de 2 colunas do Excel):
+              </label>
+              <textarea
+                id="bulk-colleagues-textarea"
+                rows="6"
+                placeholder="Ana Paula Silva; ana.silva@suti.gov.br&#10;Bruno Henrique Costa; bruno.costa@suti.gov.br"
+              ></textarea>
+              <div class="alert alert-danger is-hidden" id="bulk-import-error" role="alert"></div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-apply-bulk-import">
+                  Preencher campos abaixo
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-bulk-import">
+                  Fechar
+                </button>
+              </div>
+            </div>
+
+            <form id="org-directory-form">
+              <div class="alert alert-danger is-hidden" id="org-directory-error" role="alert"></div>
+              <div class="directory-list" id="org-directory-list"></div>
+              <div class="form-footer-actions">
+                <button type="submit" class="btn btn-primary" id="btn-save-directory">
+                  Salvar Lista dos 28 Colegas
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 3: CONFIGURAÇÕES DO PIX, EVENTO, PIN E GOOGLE APPS SCRIPT -->
+        <div id="org-panel-settings" class="org-subpanel is-hidden">
+          <div class="settings-grid">
+            <!-- Cartão Pix -->
+            <form class="card card-elevated form-stack" id="org-pix-settings-form" novalidate>
+              <div class="card-header">
+                <h3>Configuração do Pix (BR Code / BACEN)</h3>
+                <p>Esses dados são usados para gerar o QR Code e Pix Copia e Cola de R$ 45,00 para cada acompanhante.</p>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-pix-key">Chave Pix do Recebedor *</label>
+                <input type="text" id="cfg-pix-key" placeholder="CPF, CNPJ, e-mail, +5565... ou chave aleatória" maxlength="77" required />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-pix-name">Nome do Recebedor (sem acentos, máx. 25 caracteres)</label>
+                <input type="text" id="cfg-pix-name" maxlength="40" placeholder="EQUIPE SUTI" />
+                <small class="field-hint">Normalizado no BR Code: <code id="cfg-pix-name-preview">EQUIPE SUTI</code> (<span id="cfg-pix-name-len">11</span>/25)</small>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-pix-city">Cidade do Recebedor (sem acentos, máx. 15 caracteres)</label>
+                <input type="text" id="cfg-pix-city" maxlength="30" placeholder="CUIABA" />
+                <small class="field-hint">Normalizado no BR Code: <code id="cfg-pix-city-preview">CUIABA</code> (<span id="cfg-pix-city-len">6</span>/15)</small>
+              </div>
+
+              <div class="pix-test-preview" id="cfg-pix-test-preview"></div>
+
+              <button type="submit" class="btn btn-primary" id="btn-save-pix-settings">
+                Salvar Configurações do Pix
+              </button>
+            </form>
+
+            <!-- Cartão Evento & PIN -->
+            <form class="card card-elevated form-stack" id="org-event-settings-form" novalidate>
+              <div class="card-header">
+                <h3>Dados da Festa &amp; Segurança</h3>
+                <p>Personalize o cabeçalho do convite e o PIN de acesso ao Modo Organizador.</p>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-title">Título do Evento</label>
+                <input type="text" id="cfg-event-title" maxlength="80" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-subtitle">Subtítulo</label>
+                <input type="text" id="cfg-event-subtitle" maxlength="120" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-date">Data e Horário</label>
+                <input type="text" id="cfg-event-date" maxlength="80" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-event-location">Local</label>
+                <input type="text" id="cfg-event-location" maxlength="100" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-organizer-pin">Novo PIN do Organizador (4 a 12 dígitos)</label>
+                <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="12" placeholder="Padrão: 1234" />
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="btn-save-event-settings">
+                Salvar Dados e PIN
+              </button>
+            </form>
+
+            <!-- Cartão Persistência Compartilhada (Google Apps Script) -->
+            <form class="card card-elevated form-stack settings-full-width" id="org-backend-settings-form" novalidate>
+              <div class="card-header">
+                <h3>Compartilhamento em Tempo Real (Google Apps Script + Sheets/Drive)</h3>
+                <p>
+                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colegas, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
+                </p>
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-backend-url">URL do Web App (Google Apps Script)</label>
+                <input type="url" id="cfg-backend-url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+
+              <label class="checkbox-row" for="cfg-require-otp">
+                <input type="checkbox" id="cfg-require-otp" />
+                <span>Exigir verificação por código OTP enviado ao e-mail institucional (requer URL do Google Apps Script ativa)</span>
+              </label>
+
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary" id="btn-save-backend-settings">
+                  Salvar Integração
+                </button>
+                <button type="button" class="btn btn-outline" id="btn-sync-from-backend">
+                  Sincronizar da Planilha Agora
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 4: EXPORTAR, IMPORTAR E RESTAURAR -->
+        <div id="org-panel-export" class="org-subpanel is-hidden">
+          <div class="export-grid">
+            <article class="card card-elevated export-card">
+              <h3>Exportar Planilha (CSV)</h3>
+              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colegas, presença, acompanhante, TxID Pix, status e comprovante.</p>
+              <button type="button" class="btn btn-primary" id="btn-export-csv">
+                Baixar CSV (.csv)
+              </button>
+            </article>
+
+            <article class="card card-elevated export-card">
+              <h3>Exportar Backup Completo (JSON)</h3>
+              <p>Salva todos os dados, configurações do Pix, lista de 28 colegas e comprovantes anexados em um arquivo JSON portátil.</p>
+              <button type="button" class="btn btn-primary" id="btn-export-json">
+                Baixar JSON (.json)
+              </button>
+            </article>
+
+            <article class="card card-elevated export-card">
+              <h3>Importar Backup (JSON)</h3>
+              <p>Restaura um backup JSON previamente exportado. O sistema valida os 28 registros e bloqueia arquivos que excedam 35 vagas.</p>
+              <input type="file" id="import-json-input" accept="application/json,.json" class="sr-only" />
+              <button type="button" class="btn btn-outline" id="btn-import-json">
+                Selecionar arquivo JSON
+              </button>
+            </article>
+
+            <article class="card card-elevated export-card export-card-danger">
+              <h3>Reiniciar Lista (Estado Inicial)</h3>
+              <p>Zera todas as confirmações e comprovantes salvos localmente, retornando para 28 colegas sem resposta e 7 vagas livres.</p>
+              <button type="button" class="btn btn-danger-outline" id="btn-reset-state">
+                Restaurar Estado Inicial
+              </button>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Confraternização da Equipe SUTI · Controle de Vagas (35 vagas · 28 colegas isentos · R$ 45,00 acompanhante)</span>
+      <span id="footer-version">Padrão Pix BR Code EMV / CRC16-CCITT</span>
+    </div>
+  </footer>
+
+  <!-- Modal: Visualizar Comprovante -->
+  <div class="modal-backdrop is-hidden" id="receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="receipt-modal-title">Comprovante de Pagamento</h3>
+        <button type="button" class="icon-btn" id="btn-close-receipt-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+      <div class="modal-body" id="receipt-modal-body"></div>
+      <div class="modal-footer">
+        <a id="receipt-modal-download" class="btn btn-primary" download>Baixar Comprovante</a>
+        <button type="button" class="btn btn-ghost" id="btn-close-receipt-modal-footer">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edição Rápida pelo Organizador -->
+  <div class="modal-backdrop is-hidden" id="edit-guest-modal" role="dialog" aria-modal="true" aria-labelledby="edit-guest-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="edit-guest-modal-title">Editar Registro do Colega</h3>
+        <button type="button" class="icon-btn" id="btn-close-edit-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+      <form id="org-edit-guest-form" class="modal-body form-stack" novalidate>
+        <input type="hidden" id="edit-guest-id" />
+        <div class="edit-guest-summary" id="edit-guest-summary"></div>
+
+        <div class="form-group">
+          <label for="edit-guest-attendance">Presença do Colega</label>
+          <select id="edit-guest-attendance">
+            <option value="sem_resposta">Sem resposta (vaga reservada)</option>
+            <option value="vou">Vou (confirmado — isento)</option>
+            <option value="nao_vou">Não vou (libera +1 vaga)</option>
+          </select>
+        </div>
+
+        <div id="edit-guest-companion-fields" class="form-stack">
+          <div class="form-group">
+            <label for="edit-guest-has-companion">Acompanhante (R$ 45,00)</label>
+            <select id="edit-guest-has-companion">
+              <option value="0">0 — Sem acompanhante</option>
+              <option value="1">1 — Com acompanhante</option>
+            </select>
+          </div>
+          <div class="form-group" id="edit-guest-companion-name-group">
+            <label for="edit-guest-companion-name">Nome Completo do Acompanhante</label>
+            <input type="text" id="edit-guest-companion-name" maxlength="120" />
+          </div>
+        </div>
+
+        <div class="alert alert-danger is-hidden" id="edit-guest-error" role="alert"></div>
+
+        <div class="modal-footer-inline">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-edit-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-edit-modal">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Container de Notificações (Toasts) -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./src/js/app.js"></script>
+</body>
+</html>

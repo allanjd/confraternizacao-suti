@@ -1,14 +1,15 @@
 /**
  * Backend compartilhado em tempo real — Confraternização da Equipe SUTI
- * Plataforma: Google Apps Script + Google Sheets + Google Drive + MailApp (OTP)
+ * Plataforma: Google Apps Script + Google Sheets + Google Drive + MailApp (OTP e Notificações)
  *
- * Como publicar:
- * 1. Crie uma planilha no Google Sheets e abra Extensões > Apps Script.
- * 2. Cole todo este arquivo em Code.gs e salve.
- * 3. Clique em Implantar > Nova implantação > App da Web:
- *    - Executar como: Eu (organizador)
- *    - Quem tem acesso: Qualquer pessoa
- * 4. Copie a URL .../exec gerada e cole no Modo Organizador > Pix & Configurações.
+ * Funcionalidades:
+ * - Persistência compartilhada em Google Sheets + comprovantes no Google Drive.
+ * - Trava atômica de 35 vagas com LockService.getScriptLock().
+ * - Confirmação e bloqueio imediato da vaga do acompanhante ao subir comprovante (quando há vaga livre),
+ *   com envio automático de e-mail de confirmação via MailApp.
+ * - Cancelamento de vaga exclusivo do organizador (devolve +1 vaga), com envio automático de e-mail
+ *   de cancelamento orientando o colaborador a entrar em contato para regularizar.
+ * - Trava pós-finalização: após clicar em "Finalizar", apenas o organizador pode editar ou reabrir.
  */
 
 var MAX_CAPACITY = 35;
@@ -20,7 +21,7 @@ var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI';
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: 'Confraternização SUTI API',
+    service: 'Confraternização SUTI API v2',
     timestamp: new Date().toISOString(),
   });
 }
@@ -50,6 +51,10 @@ function doPost(e) {
       return jsonResponse(handleSubmitRsvp_(payload));
     }
 
+    if (action === 'finalizeRsvp') {
+      return jsonResponse(handleFinalizeRsvp_(payload));
+    }
+
     if (action === 'organizerAction') {
       return jsonResponse(handleOrganizerAction_(payload));
     }
@@ -71,7 +76,7 @@ function jsonResponse(obj) {
 }
 
 // ---------------------------------------------------------------------------
-// Inicialização e leitura da Planilha Google Sheets
+// Planilhas Google Sheets (17 colunas em Convidados)
 // ---------------------------------------------------------------------------
 function ensureSheets_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -86,6 +91,7 @@ function ensureSheets_() {
       ['eventSubtitle', 'Lista oficial de presença e controle dinâmico de vagas'],
       ['eventDate', 'Sexta-feira, 18 de Dezembro · 19h00'],
       ['eventLocation', 'Espaço de Eventos · Cuiabá - MT'],
+      ['organizerContact', 'Organização da Equipe SUTI'],
       ['organizerPin', '1234'],
       ['pixKey', 'confraternizacao.suti@exemplo.gov.br'],
       ['pixReceiverName', 'EQUIPE SUTI'],
@@ -105,12 +111,16 @@ function ensureSheets_() {
       'Presenca',
       'TemAcompanhante',
       'NomeAcompanhante',
-      'Pago',
+      'PagoConfirmado',
       'SolicitadoEm',
       'ComprovanteNome',
       'ComprovanteTipo',
       'ComprovanteDriveUrl',
       'AtualizadoEm',
+      'Finalizado',
+      'FinalizadoEm',
+      'AcompCancelado',
+      'MotivoCancelamento',
     ]);
 
     var rows = [];
@@ -130,9 +140,13 @@ function ensureSheets_() {
         '',
         '',
         '',
+        false,
+        '',
+        false,
+        '',
       ]);
     }
-    guestsSheet.getRange(2, 1, rows.length, 13).setValues(rows);
+    guestsSheet.getRange(2, 1, rows.length, 17).setValues(rows);
   }
 
   return { guestsSheet: guestsSheet, configSheet: configSheet };
@@ -146,6 +160,7 @@ function readStateFromSpreadsheet_() {
     eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
     eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
     eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+    organizerContact: 'Organização da Equipe SUTI',
     organizerPin: '1234',
     pixKey: '',
     pixReceiverName: 'EQUIPE SUTI',
@@ -196,11 +211,15 @@ function readStateFromSpreadsheet_() {
             }
           : null,
       updatedAt: row[12] ? String(row[12]) : null,
+      finalized: row[13] === true || String(row[13]).toLowerCase() === 'true',
+      finalizedAt: row[14] ? String(row[14]) : null,
+      companionCancelled: row[15] === true || String(row[15]).toLowerCase() === 'true',
+      companionCancelReason: row[16] ? String(row[16]) : '',
     });
   }
 
   return {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     config: config,
     colleagues: colleagues,
@@ -224,9 +243,13 @@ function writeColleaguesToSheet_(colleagues) {
       c.receipt ? c.receipt.type || '' : '',
       c.receipt ? c.receipt.driveUrl || '' : '',
       c.updatedAt || '',
+      Boolean(c.finalized),
+      c.finalizedAt || '',
+      Boolean(c.companionCancelled),
+      c.companionCancelReason || '',
     ];
   });
-  sheets.guestsSheet.getRange(2, 1, rows.length, 13).setValues(rows);
+  sheets.guestsSheet.getRange(2, 1, rows.length, 17).setValues(rows);
 }
 
 function writeConfigToSheet_(config) {
@@ -236,6 +259,7 @@ function writeConfigToSheet_(config) {
     'eventSubtitle',
     'eventDate',
     'eventLocation',
+    'organizerContact',
     'organizerPin',
     'pixKey',
     'pixReceiverName',
@@ -265,7 +289,74 @@ function computeOccupancy_(colleagues) {
 }
 
 // ---------------------------------------------------------------------------
-// Autenticação OTP por E-mail Institucional (MailApp + CacheService)
+// Envio automático de e-mails de confirmação e cancelamento (MailApp)
+// ---------------------------------------------------------------------------
+function sendNotificationEmail_(type, colleague, config, reason) {
+  try {
+    var eventTitle = config.eventTitle || 'Confraternização da Equipe SUTI';
+    var contact = config.organizerContact || 'Organização da Equipe SUTI';
+    var subject = '';
+    var body = '';
+
+    if (type === 'cancellation') {
+      subject = 'Atenção: Vaga de acompanhante cancelada — ' + eventTitle + ' (' + colleague.txId + ')';
+      body =
+        'Olá, ' +
+        colleague.name +
+        '!\n\n' +
+        'Informamos que a vaga do seu acompanhante (' +
+        (colleague.companionName || 'Acompanhante') +
+        ') na ' +
+        eventTitle +
+        ' foi CANCELADA pela organização e retornou para a disponibilidade geral.\n' +
+        'Motivo: ' +
+        (reason || 'pendência na validação do comprovante de pagamento Pix.') +
+        '\n\nIdentificador Pix (TxID): ' +
+        colleague.txId +
+        '\n\nPor favor, entre em contato com ' +
+        contact +
+        ' o quanto antes para verificar o ocorrido e regularizar sua situação.';
+    } else {
+      subject = 'Vaga confirmada — ' + eventTitle + ' (' + colleague.txId + ')';
+      var statusMsg = colleague.hasCompanion
+        ? colleague.companionPaid
+          ? 'Sua vaga e a vaga do seu acompanhante (' + (colleague.companionName || 'Acompanhante') + ') estão CONFIRMADAS e bloqueadas!'
+          : 'Sua presença está confirmada e o seu acompanhante está registrado na Fila de Espera.'
+        : colleague.attendance === 'nao_vou'
+          ? 'Registramos que você não poderá comparecer nesta edição.'
+          : 'Sua presença (isenta) está CONFIRMADA!';
+
+      body =
+        'Olá, ' +
+        colleague.name +
+        '!\n\n' +
+        statusMsg +
+        '\n\nEvento: ' +
+        eventTitle +
+        '\nData/Horário: ' +
+        (config.eventDate || '') +
+        '\nLocal: ' +
+        (config.eventLocation || '') +
+        '\nIdentificador Pix (TxID): ' +
+        colleague.txId +
+        '\n\nCaso precise alterar qualquer informação após a finalização, entre em contato com ' +
+        contact +
+        '.';
+    }
+
+    MailApp.sendEmail({
+      to: colleague.email,
+      subject: subject,
+      body: body,
+    });
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Autenticação OTP por E-mail Institucional
 // ---------------------------------------------------------------------------
 function handleRequestOtp_(rawEmail) {
   var email = String(rawEmail || '').trim().toLowerCase();
@@ -283,7 +374,7 @@ function handleRequestOtp_(rawEmail) {
 
   var code = String(Math.floor(100000 + Math.random() * 900000));
   var cache = CacheService.getScriptCache();
-  cache.put('otp:' + email, code, 600); // 10 minutos
+  cache.put('otp:' + email, code, 600);
 
   MailApp.sendEmail({
     to: email,
@@ -314,8 +405,15 @@ function handleVerifyOtp_(rawEmail, rawCode) {
 
   cache.remove('otp:' + email);
   var token = Utilities.getUuid();
-  cache.put('session:' + email, token, 7200); // 2 horas
+  cache.put('session:' + email, token, 7200);
   return { ok: true, sessionToken: token };
+}
+
+function validateColleagueSession_(state, email, sessionToken) {
+  if (!state.config.requireEmailOtp) return true;
+  var cache = CacheService.getScriptCache();
+  var validToken = cache.get('session:' + email);
+  return Boolean(validToken && validToken === sessionToken);
 }
 
 // ---------------------------------------------------------------------------
@@ -349,18 +447,14 @@ function saveReceiptToDrive_(txId, receipt) {
 }
 
 // ---------------------------------------------------------------------------
-// Submissão do Colega (Atômica)
+// Submissão / Auto-Save do Colaborador (Atômica)
 // ---------------------------------------------------------------------------
 function handleSubmitRsvp_(payload) {
   var state = readStateFromSpreadsheet_();
   var email = String(payload.email || '').trim().toLowerCase();
 
-  if (state.config.requireEmailOtp) {
-    var cache = CacheService.getScriptCache();
-    var validToken = cache.get('session:' + email);
-    if (!validToken || validToken !== payload.sessionToken) {
-      return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
-    }
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
   }
 
   var idx = -1;
@@ -370,36 +464,67 @@ function handleSubmitRsvp_(payload) {
       break;
     }
   }
-  if (idx === -1) {
-    return { ok: false, error: 'E-mail institucional não cadastrado.' };
-  }
+  if (idx === -1) return { ok: false, error: 'E-mail institucional não cadastrado.' };
 
   var current = state.colleagues[idx];
+  if (current.finalized) {
+    return {
+      ok: false,
+      error: 'Sua resposta já foi finalizada e não pode mais ser editada. Entre em contato com a organização.',
+    };
+  }
+
   var rsvp = payload.rsvp || {};
+  var autoSave = Boolean(payload.autoSave);
   var nextAttendance = rsvp.attendance;
-  if (nextAttendance !== 'vou' && nextAttendance !== 'nao_vou') {
+  if (nextAttendance !== 'vou' && nextAttendance !== 'nao_vou' && nextAttendance !== 'sem_resposta') {
     return { ok: false, error: 'Presença inválida.' };
   }
 
+  if (current.hasCompanion && current.companionPaid) {
+    if (nextAttendance !== 'vou' || rsvp.hasCompanion === false || rsvp.receipt === null) {
+      return {
+        ok: false,
+        error: 'A vaga do acompanhante já está confirmada e bloqueada. Apenas a organização pode cancelar essa vaga.',
+      };
+    }
+  }
+
   var occBefore = computeOccupancy_(state.colleagues);
-  if (current.attendance === 'nao_vou' && nextAttendance === 'vou' && occBefore.occupied >= MAX_CAPACITY) {
+  if (current.attendance === 'nao_vou' && nextAttendance !== 'nao_vou' && occBefore.occupied >= MAX_CAPACITY) {
     return { ok: false, error: 'Capacidade máxima de 35 vagas já atingida.' };
   }
 
   var hasCompanion = nextAttendance === 'vou' && Boolean(rsvp.hasCompanion);
   var companionName = hasCompanion ? String(rsvp.companionName || '').trim() : '';
   var receipt = null;
+  var companionPaid = false;
+  var companionCancelled = false;
+  var companionCancelReason = '';
+  var justConfirmed = false;
 
   if (hasCompanion) {
-    if (companionName.length < 3) {
+    if (!autoSave && companionName.length < 3) {
       return { ok: false, error: 'Informe o nome completo do acompanhante.' };
     }
-    if (!rsvp.receipt && !current.receipt) {
+    var hasIncomingReceipt = Boolean(rsvp.receipt && rsvp.receipt.dataUrl);
+    receipt = hasIncomingReceipt ? saveReceiptToDrive_(current.txId, rsvp.receipt) : rsvp.receipt !== undefined ? rsvp.receipt : current.receipt;
+
+    if (!autoSave && !receipt) {
       return { ok: false, error: 'Comprovante de pagamento obrigatório.' };
     }
-    receipt = rsvp.receipt && rsvp.receipt.dataUrl
-      ? saveReceiptToDrive_(current.txId, rsvp.receipt)
-      : current.receipt;
+
+    if (current.hasCompanion && current.companionPaid) {
+      companionPaid = true;
+    } else if (receipt && (hasIncomingReceipt || !current.companionCancelled)) {
+      if (occBefore.free > 0) {
+        companionPaid = true;
+        justConfirmed = true;
+      }
+    } else {
+      companionCancelled = Boolean(current.companionCancelled);
+      companionCancelReason = current.companionCancelReason || '';
+    }
   }
 
   var now = new Date().toISOString();
@@ -411,9 +536,13 @@ function handleSubmitRsvp_(payload) {
     attendance: nextAttendance,
     hasCompanion: hasCompanion,
     companionName: companionName,
-    companionPaid: hasCompanion ? Boolean(current.hasCompanion && current.companionPaid) : false,
+    companionPaid: companionPaid,
+    companionCancelled: companionCancelled,
+    companionCancelReason: companionCancelReason,
     companionRequestedAt: hasCompanion ? current.companionRequestedAt || now : null,
     receipt: receipt,
+    finalized: false,
+    finalizedAt: null,
     updatedAt: now,
   };
 
@@ -422,16 +551,65 @@ function handleSubmitRsvp_(payload) {
   }
 
   writeColleaguesToSheet_(state.colleagues);
-  return { ok: true, state: readStateFromSpreadsheet_() };
+
+  var emailSent = false;
+  if (justConfirmed) {
+    emailSent = sendNotificationEmail_('confirmation', state.colleagues[idx], state.config, '');
+  }
+
+  return { ok: true, emailSent: emailSent, justConfirmedCompanion: justConfirmed, state: readStateFromSpreadsheet_() };
 }
 
 // ---------------------------------------------------------------------------
-// Ações do Organizador (Validadas por PIN + Trava Atômica)
+// Finalização do Colaborador (Trava definitiva + E-mail de confirmação)
+// ---------------------------------------------------------------------------
+function handleFinalizeRsvp_(payload) {
+  var state = readStateFromSpreadsheet_();
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var idx = -1;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var c = state.colleagues[idx];
+  if (c.attendance !== 'vou' && c.attendance !== 'nao_vou') {
+    return { ok: false, error: 'Selecione sua presença antes de finalizar.' };
+  }
+  if (c.attendance === 'vou' && c.hasCompanion) {
+    if (!c.companionName || c.companionName.trim().length < 3) {
+      return { ok: false, error: 'Informe o nome completo do acompanhante antes de finalizar.' };
+    }
+    if (!c.receipt) {
+      return { ok: false, error: 'Anexe o comprovante de pagamento antes de finalizar.' };
+    }
+  }
+
+  var now = new Date().toISOString();
+  c.finalized = true;
+  c.finalizedAt = now;
+  c.updatedAt = now;
+  writeColleaguesToSheet_(state.colleagues);
+
+  var emailSent = sendNotificationEmail_('confirmation', c, state.config, '');
+  return { ok: true, emailSent: emailSent, state: readStateFromSpreadsheet_() };
+}
+
+// ---------------------------------------------------------------------------
+// Ações do Organizador (Validadas por PIN + Trava Atômica + E-mail)
 // ---------------------------------------------------------------------------
 function handleOrganizerAction_(payload) {
   var state = readStateFromSpreadsheet_();
   if (String(payload.pin || '') !== String(state.config.organizerPin || '1234')) {
-    return { ok: false, error: 'PIN do organizador incorreto.' };
+    return { ok: false, error: 'PIN ou senha do organizador incorretos.' };
   }
 
   var sub = payload.subAction;
@@ -449,15 +627,25 @@ function handleOrganizerAction_(payload) {
     if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
 
     var targetPaid = Boolean(data.markAsPaid);
+    var reason = String(data.cancelReason || '').trim();
     var occ = computeOccupancy_(state.colleagues);
     if (targetPaid && !state.colleagues[idx].companionPaid && occ.free <= 0) {
       return { ok: false, error: 'Bloqueado: 35/35 vagas ocupadas ou reservadas.' };
     }
 
     state.colleagues[idx].companionPaid = targetPaid;
+    state.colleagues[idx].companionCancelled = !targetPaid;
+    state.colleagues[idx].companionCancelReason = targetPaid ? '' : reason;
     state.colleagues[idx].updatedAt = now;
     writeColleaguesToSheet_(state.colleagues);
-    return { ok: true, state: readStateFromSpreadsheet_() };
+
+    var emailSent = sendNotificationEmail_(
+      targetPaid ? 'confirmation' : 'cancellation',
+      state.colleagues[idx],
+      state.config,
+      reason
+    );
+    return { ok: true, emailSent: emailSent, state: readStateFromSpreadsheet_() };
   }
 
   if (sub === 'updateDirectory') {
@@ -497,7 +685,13 @@ function handleOrganizerAction_(payload) {
     cur.companionName = cur.hasCompanion ? String(data.companionName || '').trim() : '';
     if (!cur.hasCompanion) {
       cur.companionPaid = false;
+      cur.companionCancelled = false;
+      cur.companionCancelReason = '';
       cur.receipt = null;
+    }
+    if (data.finalized !== undefined) {
+      cur.finalized = Boolean(data.finalized);
+      cur.finalizedAt = cur.finalized ? cur.finalizedAt || now : null;
     }
     cur.updatedAt = now;
     writeColleaguesToSheet_(state.colleagues);

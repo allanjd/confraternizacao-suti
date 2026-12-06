@@ -20,10 +20,11 @@ export const COMPANION_STATUS = Object.freeze({
   AWAITING_PAYMENT: 'aguardando_pagamento',
   PAID: 'pago',
   WAITLIST: 'fila_de_espera',
+  CANCELLED: 'cancelado',
 });
 
 /**
- * Formata o TxID único e curto de cada colega: FESTA01 .. FESTA28.
+ * Formata o TxID único e curto de cada colaborador: FESTA01 .. FESTA28.
  * @param {number} index - Número de 1 a 28
  * @returns {string}
  */
@@ -32,7 +33,7 @@ export function formatTxId(index) {
 }
 
 /**
- * Lista pré-cadastrada editável dos 28 colegas prioritários e isentos da equipe SUTI.
+ * Lista pré-cadastrada editável dos 28 colaboradores prioritários e isentos da equipe SUTI.
  * O organizador pode editar nomes e e-mails institucionais diretamente no Modo Organizador.
  */
 export const DEFAULT_COLLEAGUES_SEED = [
@@ -71,6 +72,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
   eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
   eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+  organizerContact: 'Organização da Equipe SUTI',
   organizerPin: DEFAULT_ORGANIZER_PIN,
   pixKey: 'confraternizacao.suti@exemplo.gov.br',
   pixReceiverName: 'EQUIPE SUTI',
@@ -80,12 +82,12 @@ export const DEFAULT_CONFIG = Object.freeze({
 });
 
 /**
- * Cria um objeto de estado inicial limpo com os 28 colegas sem resposta
+ * Cria um objeto de estado inicial limpo com os 28 colaboradores sem resposta
  * (28 vagas reservadas + 7 vagas livres iniciais para acompanhantes = 35).
  */
 export function createInitialState() {
   return {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     config: { ...DEFAULT_CONFIG },
     colleagues: DEFAULT_COLLEAGUES_SEED.map((item) => ({
@@ -97,8 +99,12 @@ export function createInitialState() {
       hasCompanion: false,
       companionName: '',
       companionPaid: false,
+      companionCancelled: false,
+      companionCancelReason: '',
       companionRequestedAt: null,
       receipt: null,
+      finalized: false,
+      finalizedAt: null,
       updatedAt: null,
     })),
   };

@@ -1250,6 +1250,83 @@ textarea {
   flex-shrink: 0;
 }
 
+.autosave-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--blue-800);
+  background: var(--blue-50);
+  border: 1px solid var(--blue-100);
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.autosave-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green-600);
+  flex-shrink: 0;
+}
+
+.choice-card:has(input:disabled),
+.radio-pill:has(input:disabled) {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.finalized-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.finalized-lock-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.finalized-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.finalized-summary-grid dt {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.finalized-summary-grid dd {
+  margin: 4px 0 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.finalize-footer {
+  align-items: flex-end;
+  border-top: 1px solid var(--border-color);
+  padding-top: 16px;
+}
+
+.finalize-warning-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+
 .form-footer-actions {
   display: flex;
   align-items: center;
@@ -1785,7 +1862,8 @@ textarea {
   .attendance-options,
   .companion-count-options,
   .pix-content-grid,
-  .pix-meta-list {
+  .pix-meta-list,
+  .finalized-summary-grid {
     grid-template-columns: 1fr;
   }
   .pix-qr-column {

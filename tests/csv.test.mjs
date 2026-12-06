@@ -23,9 +23,9 @@ test('exportStateToCsv inclui UTF-8 BOM, 28 linhas e status dinâmico correto', 
   const csv = exportStateToCsv(state);
   assert.equal(csv.startsWith('\uFEFF'), true);
   const lines = csv.trim().split('\r\n');
-  assert.equal(lines.length, 29); // 1 cabeçalho + 28 colegas
+  assert.equal(lines.length, 29); // 1 cabeçalho + 28 colaboradores
   assert.ok(lines[1].includes('FESTA01'));
-  assert.ok(lines[1].includes(';Vou;1;Carlos Alberto;Pago;45,00;Sim;'));
+  assert.ok(lines[1].includes(';Vou;Não;1;Carlos Alberto;Confirmado (Pago);45,00;Sim;'));
 });
 
 test('parseBulkColleaguesText interpreta linhas separadas por ; , ou Tab e ignora cabeçalho', () => {

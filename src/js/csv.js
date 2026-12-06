@@ -14,9 +14,10 @@ const ATTENDANCE_LABELS = {
 
 const COMPANION_STATUS_LABELS = {
   [COMPANION_STATUS.NONE]: 'Sem acompanhante',
-  [COMPANION_STATUS.AWAITING_PAYMENT]: 'Aguardando Pagamento',
-  [COMPANION_STATUS.PAID]: 'Pago',
+  [COMPANION_STATUS.AWAITING_PAYMENT]: 'Aguardando Comprovante',
+  [COMPANION_STATUS.PAID]: 'Confirmado (Pago)',
   [COMPANION_STATUS.WAITLIST]: 'Fila de Espera',
+  [COMPANION_STATUS.CANCELLED]: 'Cancelado pela Organização',
 };
 
 /**
@@ -49,6 +50,7 @@ export function exportStateToCsv(state) {
     'Colaborador',
     'E-mail Institucional',
     'Presença',
+    'Finalizado',
     'Acompanhante (0/1)',
     'Nome do Acompanhante',
     'Status do Acompanhante',
@@ -73,6 +75,7 @@ export function exportStateToCsv(state) {
       colleague.name,
       colleague.email,
       ATTENDANCE_LABELS[colleague.attendance] || 'Sem resposta',
+      colleague.finalized ? 'Sim' : 'Não',
       hasCompanion ? 1 : 0,
       hasCompanion ? colleague.companionName : '',
       COMPANION_STATUS_LABELS[status] || 'Sem acompanhante',

@@ -1,5 +1,9 @@
 /**
  * Controlador principal da aplicação web — Confraternização da Equipe SUTI.
+ * - Atualização automática dos campos em tempo real (sem botão "Salvar").
+ * - Confirmação e bloqueio imediato da vaga do acompanhante ao subir comprovante (quando há vaga livre).
+ * - Cancelamento de vaga exclusivo do organizador (com notificação por e-mail).
+ * - Botão "Finalizar" trava permanentemente a edição do colaborador (alterações apenas com a organização).
  */
 
 import {
@@ -11,7 +15,9 @@ import {
   createInitialState,
 } from './constants.js';
 import {
+  buildNotificationEmailData,
   computeDashboardMetrics,
+  finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
   normalizeEmail,
@@ -25,6 +31,7 @@ import { renderQrSvg } from './qr.js';
 import { exportStateToCsv, parseBulkColleaguesText } from './csv.js';
 import {
   fetchRemoteState,
+  finalizeRemoteRsvp,
   loadColleagueSession,
   loadLocalState,
   pushRemoteOrganizerAction,
@@ -46,7 +53,8 @@ let orgFilter = 'all';
 let orgSearchQuery = '';
 let colleagueSession = loadColleagueSession(); // { colleagueId, email, token } | null
 let pendingOtpEmail = null;
-let draftReceipt = null; // Comprovante em edição no formulário do colega
+let draftReceipt = null;
+let companionNameDebounceTimer = null;
 
 // ---------------------------------------------------------------------------
 // Utilitários de DOM e Formatação
@@ -83,6 +91,18 @@ function formatDateTime(iso) {
   }
 }
 
+function formatTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
 function formatFileSize(bytes) {
   const n = Number(bytes || 0);
   if (n < 1024) return `${n} B`;
@@ -108,7 +128,7 @@ function showToast(message, variant = 'info') {
   container.appendChild(toast);
   window.setTimeout(() => {
     toast.remove();
-  }, 4200);
+  }, 4500);
 }
 
 function setAlert(el, message) {
@@ -146,11 +166,13 @@ function getAttendanceBadgeHtml(attendance) {
 function getCompanionBadgeHtml(status) {
   switch (status) {
     case COMPANION_STATUS.PAID:
-      return '<span class="status-badge badge-green">Pago</span>';
+      return '<span class="status-badge badge-green">Confirmado</span>';
     case COMPANION_STATUS.AWAITING_PAYMENT:
-      return '<span class="status-badge badge-yellow">Aguardando Pagamento</span>';
+      return '<span class="status-badge badge-yellow">Aguardando Compr.</span>';
     case COMPANION_STATUS.WAITLIST:
       return '<span class="status-badge badge-red">Fila de Espera</span>';
+    case COMPANION_STATUS.CANCELLED:
+      return '<span class="status-badge badge-red">Cancelado</span>';
     default:
       return '<span class="status-badge badge-neutral">Sem acompanhante</span>';
   }
@@ -178,7 +200,6 @@ async function syncFromRemoteIfConfigured(silent = true) {
   if (!hasRemoteBackend()) return;
   const res = await fetchRemoteState(appState.config.backendUrl);
   if (res.ok && res.state) {
-    // Mantém URL configurada localmente caso o backend ainda não a retorne
     const merged = {
       ...res.state,
       config: {
@@ -189,6 +210,8 @@ async function syncFromRemoteIfConfigured(silent = true) {
     saveLocalState(merged);
     appState = merged;
     renderAll();
+    const active = getActiveColleague();
+    if (active) populateColleagueFormFromState(active);
     if (!silent) showToast('Dados sincronizados com a planilha Google Sheets!', 'success');
   } else if (!silent) {
     showToast(res.error || 'Não foi possível sincronizar com o servidor.', 'danger');
@@ -196,7 +219,7 @@ async function syncFromRemoteIfConfigured(silent = true) {
 }
 
 // ---------------------------------------------------------------------------
-// Renderização Global (Cabeçalho, Hero, Dashboard em Tempo Real)
+// Renderização Global (Cabeçalho, Hero, Dashboard)
 // ---------------------------------------------------------------------------
 function renderHeaderAndHero() {
   const cfg = appState.config;
@@ -282,7 +305,6 @@ function renderDashboard() {
     statusPill.classList.remove('is-full');
   }
 
-  // Barra proporcional das 35 vagas
   const toPct = (n) => `${((n / MAX_CAPACITY) * 100).toFixed(2)}%`;
   $('bar-seg-confirmed').style.width = toPct(m.colegasConfirmados);
   $('bar-seg-unanswered').style.width = toPct(m.semResposta);
@@ -314,12 +336,14 @@ function switchMainView(view) {
   if (!isColleague) {
     renderOrganizerView();
   } else {
+    const active = getActiveColleague();
+    if (active) populateColleagueFormFromState(active);
     renderColleagueView();
   }
 }
 
 // ---------------------------------------------------------------------------
-// Visão 1: Área do Colega
+// Visão 1: Área do Colaborador (Auto-Save + Bloqueio Imediato + Finalizar)
 // ---------------------------------------------------------------------------
 function getActiveColleague() {
   if (!colleagueSession) return null;
@@ -345,6 +369,8 @@ function renderColleagueView() {
   rsvpView.classList.remove('is-hidden');
 
   const metrics = computeDashboardMetrics(appState.colleagues);
+  const compStatus = getCompanionStatus(colleague, metrics);
+  const contact = appState.config.organizerContact || 'Organização da Equipe SUTI';
 
   $('colleague-avatar').textContent = getInitials(colleague.name);
   $('colleague-display-name').textContent = colleague.name;
@@ -353,7 +379,10 @@ function renderColleagueView() {
 
   const badgeEl = $('colleague-current-status-badge');
   badgeEl.className = 'status-badge';
-  if (colleague.attendance === ATTENDANCE.YES) {
+  if (colleague.finalized) {
+    badgeEl.classList.add('badge-green');
+    badgeEl.textContent = colleague.attendance === ATTENDANCE.NO ? 'Finalizado (Não vou)' : 'Finalizado (Confirmado)';
+  } else if (colleague.attendance === ATTENDANCE.YES) {
     badgeEl.classList.add('badge-green');
     badgeEl.textContent = 'Confirmado (Vou)';
   } else if (colleague.attendance === ATTENDANCE.NO) {
@@ -364,15 +393,108 @@ function renderColleagueView() {
     badgeEl.textContent = 'Sem resposta';
   }
 
-  // Preenche opções de presença conforme estado salvo (sem sobrescrever se usuário já está digitando?
-  // Carregamos ao autenticar e ao salvar; aqui sincronizamos banners dinâmicos)
+  // Banner de cancelamento de acompanhante pela organização
+  const cancelBanner = $('colleague-cancelled-banner');
+  if (colleague.hasCompanion && colleague.companionCancelled) {
+    const reasonText = colleague.companionCancelReason
+      ? ` Motivo: ${colleague.companionCancelReason}.`
+      : '';
+    cancelBanner.textContent = `Atenção: a vaga do seu acompanhante foi cancelada pela organização.${reasonText} Entre em contato com ${contact} para regularizar.`;
+    cancelBanner.classList.remove('is-hidden');
+  } else {
+    cancelBanner.classList.add('is-hidden');
+  }
+
+  // Alterna entre cartão travado (finalized === true) e formulário com auto-save
+  const finalizedCard = $('colleague-finalized-card');
+  const rsvpForm = $('colleague-rsvp-form');
+
+  if (colleague.finalized) {
+    finalizedCard.classList.remove('is-hidden');
+    rsvpForm.classList.add('is-hidden');
+    renderFinalizedSummaryCard(colleague, compStatus, contact);
+    return;
+  }
+
+  finalizedCard.classList.add('is-hidden');
+  rsvpForm.classList.remove('is-hidden');
+
+  // Trava opções que tentariam desfazer vaga de acompanhante já bloqueada
+  const companionLocked = Boolean(colleague.hasCompanion && colleague.companionPaid);
+  $('rsvp-attendance-no').disabled = companionLocked;
+  $('companion-count-0').disabled = companionLocked;
+  $('btn-remove-my-receipt').classList.toggle('is-hidden', companionLocked);
+  $('receipt-status-chip').textContent = companionLocked
+    ? 'Vaga confirmada e bloqueada'
+    : 'Confirma e bloqueia a vaga';
+
+  $('autosave-status-text').textContent = colleague.updatedAt
+    ? `Salvo automaticamente às ${formatTime(colleague.updatedAt)}. Ao concluir, clique em "Finalizar Resposta".`
+    : 'As alterações são salvas automaticamente conforme você preenche.';
+
   $('colleague-last-updated').textContent = colleague.updatedAt
     ? `Última atualização: ${formatDateTime(colleague.updatedAt)}`
-    : 'Nenhuma resposta enviada ainda';
+    : '';
 
   renderCompanionDynamicBanner(colleague, metrics);
   renderPixBlockForColleague(colleague);
-  renderDraftReceiptUI();
+  renderDraftReceiptUI(companionLocked);
+}
+
+function renderFinalizedSummaryCard(colleague, compStatus, contact) {
+  $('finalized-contact-hint').textContent = `Caso queira alterar alguma informação ou cancelar, entre em contato com ${contact}.`;
+
+  const attendanceLabel =
+    colleague.attendance === ATTENDANCE.YES
+      ? 'Sim, eu vou! (isento)'
+      : colleague.attendance === ATTENDANCE.NO
+        ? 'Não vou'
+        : 'Sem resposta';
+
+  const companionLabel = colleague.hasCompanion
+    ? `${escapeHtml(colleague.companionName || 'Acompanhante')} (R$ 45,00)`
+    : 'Sem acompanhante';
+
+  $('finalized-summary-grid').innerHTML = `
+    <div>
+      <dt>Presença</dt>
+      <dd>${escapeHtml(attendanceLabel)}</dd>
+    </div>
+    <div>
+      <dt>Finalizado em</dt>
+      <dd>${escapeHtml(formatDateTime(colleague.finalizedAt || colleague.updatedAt) || 'Confirmado')}</dd>
+    </div>
+    <div>
+      <dt>Acompanhante</dt>
+      <dd>${companionLabel}</dd>
+    </div>
+    <div>
+      <dt>Status do Acompanhante</dt>
+      <dd>${getCompanionBadgeHtml(compStatus)}</dd>
+    </div>
+  `;
+
+  const actionsEl = $('finalized-extra-actions');
+  const buttons = [];
+  if (colleague.receipt) {
+    buttons.push(
+      '<button type="button" class="btn btn-outline btn-sm" id="btn-finalized-view-receipt">Visualizar Comprovante</button>'
+    );
+  }
+  if (!hasRemoteBackend()) {
+    const mail = buildNotificationEmailData('confirmation', colleague, appState.config);
+    buttons.push(
+      `<a class="btn btn-ghost btn-sm" href="${escapeHtml(mail.mailtoUrl)}">Enviar resumo por e-mail</a>`
+    );
+  }
+  actionsEl.innerHTML = buttons.join('');
+
+  const viewBtn = $('btn-finalized-view-receipt');
+  if (viewBtn) {
+    viewBtn.addEventListener('click', () => {
+      openReceiptModal(colleague.receipt, `${colleague.name} (${colleague.txId})`);
+    });
+  }
 }
 
 function populateColleagueFormFromState(colleague) {
@@ -395,7 +517,7 @@ function populateColleagueFormFromState(colleague) {
   draftReceipt = colleague.receipt ? { ...colleague.receipt } : null;
   setAlert($('colleague-rsvp-error'), '');
   syncColleagueFormVisibility();
-  renderDraftReceiptUI();
+  renderDraftReceiptUI(Boolean(colleague.hasCompanion && colleague.companionPaid));
 }
 
 function syncColleagueFormVisibility() {
@@ -419,16 +541,20 @@ function renderCompanionDynamicBanner(colleague, metrics) {
   if (colleague.hasCompanion && colleague.companionPaid) {
     banner.classList.add('alert-success');
     banner.textContent =
-      'Pagamento de R$ 45,00 confirmado pelo organizador! A vaga do seu acompanhante está garantida.';
+      'Vaga do acompanhante CONFIRMADA e bloqueada! Apenas a organização pode cancelar essa vaga.';
+  } else if (colleague.hasCompanion && colleague.companionCancelled) {
+    banner.classList.add('alert-danger');
+    const reason = colleague.companionCancelReason ? ` Motivo: ${colleague.companionCancelReason}.` : '';
+    banner.textContent = `Sua vaga de acompanhante foi cancelada pela organização.${reason} Envie um novo comprovante válido ou procure a organização.`;
   } else if (metrics.vagasLivresAcompanhantes > 0) {
     banner.classList.add('alert-warning');
     banner.textContent = `Existem ${metrics.vagasLivresAcompanhantes} ${
       metrics.vagasLivresAcompanhantes === 1 ? 'vaga livre' : 'vagas livres'
-    } no momento. Ao anexar o comprovante e salvar, seu acompanhante ficará em "Aguardando Pagamento" até a confirmação do organizador.`;
+    } agora. Assim que você anexar o comprovante do Pix de R$ 45,00, a vaga do seu acompanhante será confirmada e bloqueada imediatamente.`;
   } else {
     banner.classList.add('alert-danger');
     banner.textContent =
-      'Não há vagas livres para acompanhantes no momento. Seu acompanhante será registrado na "Fila de Espera" e liberado assim que surgir uma vaga.';
+      'Não há vagas livres para acompanhantes no momento. Ao anexar o comprovante, seu acompanhante entrará na "Fila de Espera" e a organização avisará por e-mail caso surja uma vaga.';
   }
 }
 
@@ -470,16 +596,19 @@ function renderPixBlockForColleague(colleague) {
   }
 }
 
-function renderDraftReceiptUI() {
+function renderDraftReceiptUI(companionLocked = false) {
   const bar = $('receipt-attached-bar');
   const dropzone = $('receipt-dropzone');
   if (draftReceipt) {
     bar.classList.remove('is-hidden');
     dropzone.classList.add('is-hidden');
     $('receipt-file-name').textContent = draftReceipt.name || 'Comprovante anexado';
-    $('receipt-file-size').textContent = draftReceipt.size
-      ? formatFileSize(draftReceipt.size)
-      : 'Arquivo pronto para envio';
+    $('receipt-file-size').textContent = companionLocked
+      ? 'Comprovante recebido · Vaga bloqueada'
+      : draftReceipt.size
+        ? formatFileSize(draftReceipt.size)
+        : 'Comprovante salvo';
+    $('btn-remove-my-receipt').classList.toggle('is-hidden', companionLocked);
   } else {
     bar.classList.add('is-hidden');
     dropzone.classList.remove('is-hidden');
@@ -488,7 +617,96 @@ function renderDraftReceiptUI() {
 }
 
 /**
- * Lê e comprime (quando imagem grande) o comprovante de pagamento (PNG/JPG/WebP ou PDF).
+ * Persiste automaticamente qualquer alteração feita pelo colaborador em tempo real.
+ * Se um comprovante for anexado e houver vaga livre, confirma e bloqueia a vaga imediatamente.
+ */
+async function autoSaveColleagueDraft({ receiptOverride = undefined, silentToast = true } = {}) {
+  const colleague = getActiveColleague();
+  if (!colleague || colleague.finalized) return { ok: false };
+
+  setAlert($('colleague-rsvp-error'), '');
+
+  const attendance = $('rsvp-attendance-yes').checked
+    ? ATTENDANCE.YES
+    : $('rsvp-attendance-no').checked
+      ? ATTENDANCE.NO
+      : ATTENDANCE.UNANSWERED;
+
+  const hasCompanion = attendance === ATTENDANCE.YES && $('companion-count-1').checked;
+  const companionName = hasCompanion ? $('companion-name-input').value.trim() : '';
+  const receiptToSend = receiptOverride !== undefined ? receiptOverride : draftReceipt;
+
+  const payload = {
+    attendance,
+    hasCompanion,
+    companionName,
+    receipt: hasCompanion ? receiptToSend : null,
+  };
+
+  const result = updateColleagueRsvp(appState, colleague.id, payload, {
+    autoSave: true,
+    isOrganizer: false,
+  });
+
+  if (!result.ok) {
+    setAlert($('colleague-rsvp-error'), result.error);
+    populateColleagueFormFromState(colleague);
+    return result;
+  }
+
+  let emailSentByServer = false;
+  if (hasRemoteBackend()) {
+    $('autosave-status-text').textContent = 'Salvando alterações...';
+    const remoteRes = await submitRemoteRsvp(appState.config.backendUrl, {
+      email: colleague.email,
+      sessionToken: colleagueSession?.token || null,
+      rsvp: payload,
+      autoSave: true,
+    });
+    if (!remoteRes.ok) {
+      setAlert($('colleague-rsvp-error'), remoteRes.error || 'Falha ao salvar no servidor.');
+      populateColleagueFormFromState(colleague);
+      return remoteRes;
+    }
+    emailSentByServer = Boolean(remoteRes.emailSent);
+    if (remoteRes.state) {
+      const validated = validateAndNormalizeImportedState(remoteRes.state);
+      if (validated.ok) {
+        commitState({
+          ...validated.state,
+          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+        });
+      }
+    } else {
+      commitState(result.state);
+    }
+  } else {
+    if (!commitState(result.state)) return { ok: false };
+  }
+
+  const refreshed = getActiveColleague();
+  if (refreshed) {
+    draftReceipt = refreshed.receipt ? { ...refreshed.receipt } : null;
+  }
+
+  if (result.justConfirmedCompanion) {
+    const emailMsg = emailSentByServer
+      ? ` E-mail de confirmação enviado para ${colleague.email}!`
+      : '';
+    showToast(`Comprovante recebido! Vaga do acompanhante confirmada e bloqueada.${emailMsg}`, 'success');
+  } else if (!silentToast) {
+    if (attendance === ATTENDANCE.NO) {
+      showToast('Atualizado automaticamente: "Não vou" (+1 vaga liberada).', 'warning');
+    } else if (attendance === ATTENDANCE.YES && hasCompanion && receiptToSend && !refreshed?.companionPaid) {
+      showToast('Comprovante salvo! Sem vagas livres agora — acompanhante na Fila de Espera.', 'warning');
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Lê e comprime (quando imagem grande) o comprovante e já dispara o auto-save + bloqueio imediato.
  */
 async function processReceiptFile(file) {
   if (!file) return;
@@ -508,9 +726,10 @@ async function processReceiptFile(file) {
     return;
   }
 
+  let newReceipt = null;
   if (file.type === 'application/pdf') {
     const dataUrl = await readFileAsDataUrl(file);
-    draftReceipt = {
+    newReceipt = {
       name: file.name,
       type: file.type,
       size: file.size,
@@ -518,28 +737,26 @@ async function processReceiptFile(file) {
       driveUrl: null,
       uploadedAt: new Date().toISOString(),
     };
-    renderDraftReceiptUI();
-    showToast('Comprovante PDF anexado!', 'success');
-    return;
+  } else {
+    try {
+      const rawDataUrl = await readFileAsDataUrl(file);
+      const compressedUrl = await compressImageDataUrl(rawDataUrl, 1200, 0.82);
+      newReceipt = {
+        name: file.name,
+        type: 'image/jpeg',
+        size: Math.round((compressedUrl.length * 3) / 4),
+        dataUrl: compressedUrl,
+        driveUrl: null,
+        uploadedAt: new Date().toISOString(),
+      };
+    } catch {
+      showToast('Não foi possível ler a imagem selecionada.', 'danger');
+      return;
+    }
   }
 
-  // Para imagens, redimensiona/comprime suavemente para manter o localStorage leve
-  try {
-    const rawDataUrl = await readFileAsDataUrl(file);
-    const compressedUrl = await compressImageDataUrl(rawDataUrl, 1200, 0.82);
-    draftReceipt = {
-      name: file.name,
-      type: 'image/jpeg',
-      size: Math.round((compressedUrl.length * 3) / 4),
-      dataUrl: compressedUrl,
-      driveUrl: null,
-      uploadedAt: new Date().toISOString(),
-    };
-    renderDraftReceiptUI();
-    showToast('Comprovante de imagem anexado!', 'success');
-  } catch {
-    showToast('Não foi possível ler a imagem selecionada.', 'danger');
-  }
+  draftReceipt = newReceipt;
+  await autoSaveColleagueDraft({ receiptOverride: newReceipt, silentToast: false });
 }
 
 function readFileAsDataUrl(file) {
@@ -590,7 +807,6 @@ async function handleColleagueEmailSubmit(event) {
     return;
   }
 
-  // Se o backend Google Apps Script com OTP estiver ativo, envia código por e-mail
   if (hasRemoteBackend() && appState.config.requireEmailOtp) {
     const btn = $('btn-colleague-continue');
     btn.disabled = true;
@@ -614,7 +830,6 @@ async function handleColleagueEmailSubmit(event) {
     return;
   }
 
-  // Autenticação direta validada contra a lista dos 28 e-mails
   colleagueSession = { colleagueId: colleague.id, email: colleague.email, token: null };
   saveColleagueSession(colleagueSession);
   populateColleagueFormFromState(colleague);
@@ -657,73 +872,55 @@ async function handleColleagueOtpSubmit(event) {
   showToast('E-mail institucional autenticado com sucesso!', 'success');
 }
 
-async function handleColleagueRsvpSubmit(event) {
+/**
+ * Botão "Finalizar Resposta": valida tudo, pede confirmação e trava a resposta permanentemente.
+ */
+async function handleFinalizeRsvp(event) {
   event.preventDefault();
   setAlert($('colleague-rsvp-error'), '');
+
+  if (companionNameDebounceTimer) {
+    window.clearTimeout(companionNameDebounceTimer);
+    companionNameDebounceTimer = null;
+  }
+
+  // Garante que o texto digitado no nome do acompanhante esteja salvo antes de validar
+  const syncRes = await autoSaveColleagueDraft({ silentToast: true });
+  if (syncRes && syncRes.ok === false && syncRes.error) return;
 
   const colleague = getActiveColleague();
   if (!colleague) return;
 
-  const selectedAttendance = $('rsvp-attendance-yes').checked
-    ? ATTENDANCE.YES
-    : $('rsvp-attendance-no').checked
-      ? ATTENDANCE.NO
-      : null;
-
-  if (!selectedAttendance) {
-    setAlert($('colleague-rsvp-error'), 'Selecione se você vai ("Sim, eu vou!") ou se não vai ("Não vou").');
+  // Pré-validação antes da janela de confirmação
+  const previewResult = finalizeColleagueRsvp(appState, colleague.id);
+  if (!previewResult.ok) {
+    setAlert($('colleague-rsvp-error'), previewResult.error);
     return;
   }
 
-  // Aviso amigável se o colega já tinha acompanhante pago e marcou "Não vou"
-  if (
-    selectedAttendance === ATTENDANCE.NO &&
-    colleague.hasCompanion &&
-    colleague.companionPaid &&
-    !window.confirm(
-      'Seu acompanhante já consta como PAGO. Ao registrar "Não vou", sua vaga e a do acompanhante serão liberadas. Confirme com o organizador o estorno do Pix. Deseja continuar?'
-    )
-  ) {
-    return;
-  }
+  const confirmed = window.confirm(
+    'Deseja finalizar sua resposta agora?\n\nApós finalizar, você não poderá mais editar por aqui. Caso precise alterar algo depois, deverá entrar em contato com a organização.'
+  );
+  if (!confirmed) return;
 
-  const hasCompanion = selectedAttendance === ATTENDANCE.YES && $('companion-count-1').checked;
-  const companionName = hasCompanion ? $('companion-name-input').value.trim() : '';
-
-  const payload = {
-    attendance: selectedAttendance,
-    hasCompanion,
-    companionName,
-    receipt: hasCompanion ? draftReceipt : null,
-  };
-
-  const result = updateColleagueRsvp(appState, colleague.id, payload, {
-    allowOrganizerBypassReceipt: false,
-  });
-
-  if (!result.ok) {
-    setAlert($('colleague-rsvp-error'), result.error);
-    return;
-  }
-
-  // Se conectado ao Google Apps Script, envia para o backend atômico primeiro
+  let emailSentByServer = false;
   if (hasRemoteBackend()) {
-    const btn = $('btn-save-rsvp');
+    const btn = $('btn-finalize-rsvp');
     btn.disabled = true;
-    btn.textContent = 'Salvando na planilha...';
-    const remoteRes = await submitRemoteRsvp(appState.config.backendUrl, {
+    btn.textContent = 'Finalizando...';
+    const remoteRes = await finalizeRemoteRsvp(appState.config.backendUrl, {
       email: colleague.email,
       sessionToken: colleagueSession?.token || null,
-      rsvp: payload,
     });
     btn.disabled = false;
-    btn.textContent = 'Salvar Confirmação';
+    btn.textContent = 'Finalizar Resposta';
 
     if (!remoteRes.ok) {
-      setAlert($('colleague-rsvp-error'), remoteRes.error || 'Falha ao salvar no servidor.');
+      setAlert($('colleague-rsvp-error'), remoteRes.error || 'Erro ao finalizar no servidor.');
       return;
     }
 
+    emailSentByServer = Boolean(remoteRes.emailSent);
     if (remoteRes.state) {
       const validated = validateAndNormalizeImportedState(remoteRes.state);
       if (validated.ok) {
@@ -733,28 +930,18 @@ async function handleColleagueRsvpSubmit(event) {
         });
       }
     } else {
-      commitState(result.state);
+      commitState(previewResult.state);
     }
   } else {
-    if (!commitState(result.state)) return;
+    if (!commitState(previewResult.state)) return;
   }
 
-  const refreshed = getActiveColleague();
-  if (refreshed) populateColleagueFormFromState(refreshed);
-
-  if (selectedAttendance === ATTENDANCE.NO) {
-    showToast('Desistência registrada. Sua vaga foi liberada automaticamente (+1 vaga para acompanhante).', 'warning');
-  } else if (hasCompanion) {
-    const statusLabel =
-      result.companionStatus === COMPANION_STATUS.PAID
-        ? 'Pago (vaga garantida)'
-        : result.companionStatus === COMPANION_STATUS.WAITLIST
-          ? 'Fila de Espera (lotação máxima atingida no momento)'
-          : 'Aguardando Pagamento (comprovante encaminhado ao organizador)';
-    showToast(`Presença confirmada! Status do acompanhante: ${statusLabel}.`, 'success');
-  } else {
-    showToast('Sua presença foi confirmada com sucesso (vaga isenta garantida)!', 'success');
-  }
+  showToast(
+    emailSentByServer
+      ? `Resposta finalizada e e-mail de confirmação enviado para ${colleague.email}!`
+      : 'Resposta finalizada com sucesso! Para alterações futuras, entre em contato com a organização.',
+    'success'
+  );
 }
 
 async function handleCopyPixCode() {
@@ -818,6 +1005,7 @@ function renderOrganizerGuestsTable() {
     if (orgFilter === 'aguardando_pagamento' && compStatus !== COMPANION_STATUS.AWAITING_PAYMENT) return false;
     if (orgFilter === 'pago' && compStatus !== COMPANION_STATUS.PAID) return false;
     if (orgFilter === 'fila_de_espera' && compStatus !== COMPANION_STATUS.WAITLIST) return false;
+    if (orgFilter === 'cancelado' && compStatus !== COMPANION_STATUS.CANCELLED) return false;
 
     if (query) {
       const haystack = `${c.txId} ${c.name} ${c.email} ${c.companionName || ''}`.toLowerCase();
@@ -827,18 +1015,18 @@ function renderOrganizerGuestsTable() {
     return true;
   });
 
-  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colaboradores · Arrecadado: ${formatCurrency(
+  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colaboradores · Finalizados: ${metrics.finalizados} · Arrecadado: ${formatCurrency(
     metrics.arrecadacaoConfirmada
   )}`;
 
   const guardNote = $('org-capacity-guard-note');
   if (metrics.capacidadeAtingida) {
     guardNote.innerHTML =
-      '<span class="status-badge badge-red">Trava ativa: 35/35 vagas ocupadas — novos pagamentos bloqueados</span>';
+      '<span class="status-badge badge-red">Trava ativa: 35/35 vagas ocupadas — novas vagas bloqueadas</span>';
   } else {
     guardNote.innerHTML = `<span class="status-badge badge-green">${metrics.vagasLivresAcompanhantes} ${
-      metrics.vagasLivresAcompanhantes === 1 ? 'vaga disponível' : 'vagas disponíveis'
-    } para confirmar pagamento</span>`;
+      metrics.vagasLivresAcompanhantes === 1 ? 'vaga livre' : 'vagas livres'
+    } para acompanhantes</span>`;
   }
 
   const tbody = $('org-guests-tbody');
@@ -853,9 +1041,9 @@ function renderOrganizerGuestsTable() {
       const compStatus = getCompanionStatus(c, metrics);
       const hasCompanion = c.attendance === ATTENDANCE.YES && c.hasCompanion;
       const companionHtml = hasCompanion
-        ? `<strong>${escapeHtml(c.companionName)}</strong>${
+        ? `<strong>${escapeHtml(c.companionName || '(nome pendente)')}</strong>${
             c.companionRequestedAt
-              ? `<span class="companion-cell-time">Solicitado: ${escapeHtml(formatDateTime(c.companionRequestedAt))}</span>`
+              ? `<span class="companion-cell-time">Registrado: ${escapeHtml(formatDateTime(c.companionRequestedAt))}</span>`
               : ''
           }`
         : '<span class="colleague-cell-email">—</span>';
@@ -864,18 +1052,22 @@ function renderOrganizerGuestsTable() {
         ? `<button type="button" class="btn btn-outline btn-sm" data-action="view-receipt" data-id="${c.id}">Ver anexo</button>`
         : '<span class="colleague-cell-email">Sem anexo</span>';
 
+      const finalizedTag = c.finalized
+        ? '<span class="companion-cell-time">🔒 Finalizado</span>'
+        : '';
+
       let payButtonHtml = '';
       if (hasCompanion) {
         if (c.companionPaid) {
-          payButtonHtml = `<button type="button" class="btn btn-danger-outline btn-sm" data-action="toggle-paid" data-id="${c.id}" data-target="false">Estornar</button>`;
+          payButtonHtml = `<button type="button" class="btn btn-danger-outline btn-sm" data-action="open-cancel" data-id="${c.id}">Cancelar Vaga</button>`;
         } else {
           const disabled = metrics.vagasLivresAcompanhantes <= 0;
           const title = disabled
             ? 'Bloqueado: 35/35 vagas ocupadas ou reservadas'
-            : 'Confirmar pagamento de R$ 45,00 e efetivar vaga';
-          payButtonHtml = `<button type="button" class="btn btn-success btn-sm" data-action="toggle-paid" data-id="${c.id}" data-target="true" ${
+            : 'Confirmar vaga do acompanhante e notificar por e-mail';
+          payButtonHtml = `<button type="button" class="btn btn-success btn-sm" data-action="confirm-companion" data-id="${c.id}" ${
             disabled ? 'disabled' : ''
-          } title="${escapeHtml(title)}">Confirmar Pago</button>`;
+          } title="${escapeHtml(title)}">Confirmar Vaga</button>`;
         }
       }
 
@@ -886,7 +1078,7 @@ function renderOrganizerGuestsTable() {
             <div class="colleague-cell-name">${escapeHtml(c.name)}</div>
             <div class="colleague-cell-email">${escapeHtml(c.email)}</div>
           </td>
-          <td>${getAttendanceBadgeHtml(c.attendance)}</td>
+          <td>${getAttendanceBadgeHtml(c.attendance)}${finalizedTag}</td>
           <td>${companionHtml}</td>
           <td>${getCompanionBadgeHtml(compStatus)}</td>
           <td>${receiptHtml}</td>
@@ -902,33 +1094,110 @@ function renderOrganizerGuestsTable() {
     .join('');
 }
 
-async function handleTogglePaid(colleagueId, markAsPaid) {
-  const res = setCompanionPaymentStatus(appState, colleagueId, markAsPaid);
+async function handleConfirmCompanion(colleagueId) {
+  const res = setCompanionPaymentStatus(appState, colleagueId, true);
   if (!res.ok) {
     showToast(res.error, 'danger');
     return;
   }
 
+  let emailSentByServer = false;
   if (hasRemoteBackend()) {
     const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
       pin: appState.config.organizerPin,
       subAction: 'setCompanionPaid',
-      data: { colleagueId, markAsPaid },
+      data: { colleagueId, markAsPaid: true },
     });
     if (!remote.ok) {
-      showToast(remote.error || 'Erro ao atualizar pagamento no Google Sheets.', 'danger');
+      showToast(remote.error || 'Erro ao confirmar vaga no Google Sheets.', 'danger');
       return;
     }
+    emailSentByServer = Boolean(remote.emailSent);
   }
 
   if (commitState(res.state)) {
-    showToast(
-      markAsPaid
-        ? 'Pagamento confirmado ("Pago")! Vaga do acompanhante garantida.'
-        : 'Pagamento estornado. A vaga foi liberada novamente.',
-      markAsPaid ? 'success' : 'warning'
-    );
+    const updated = appState.colleagues.find((c) => c.id === colleagueId);
+    if (emailSentByServer) {
+      showToast(`Vaga confirmada e e-mail enviado para ${updated.email}!`, 'success');
+    } else {
+      showToast('Vaga do acompanhante confirmada e bloqueada!', 'success');
+      if (updated) openEmailNoticeModal('confirmation', updated);
+    }
   }
+}
+
+function openCancelCompanionModal(colleagueId) {
+  const colleague = appState.colleagues.find((c) => c.id === colleagueId);
+  if (!colleague) return;
+
+  $('cancel-companion-id').value = String(colleague.id);
+  $('cancel-companion-summary').textContent = `Você está cancelando a vaga do acompanhante "${
+    colleague.companionName || 'Acompanhante'
+  }" de ${colleague.name} (${colleague.email}). A vaga voltará imediatamente para a disponibilidade geral (+1 vaga livre).`;
+  $('cancel-companion-reason').value = '';
+  $('cancel-companion-modal').classList.remove('is-hidden');
+  $('cancel-companion-reason').focus();
+}
+
+function closeCancelCompanionModal() {
+  $('cancel-companion-modal').classList.add('is-hidden');
+}
+
+async function handleCancelCompanionSubmit(event) {
+  event.preventDefault();
+  const colleagueId = Number($('cancel-companion-id').value);
+  const reason = $('cancel-companion-reason').value.trim();
+
+  const res = setCompanionPaymentStatus(appState, colleagueId, false, reason);
+  if (!res.ok) {
+    showToast(res.error, 'danger');
+    return;
+  }
+
+  let emailSentByServer = false;
+  if (hasRemoteBackend()) {
+    const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
+      pin: appState.config.organizerPin,
+      subAction: 'setCompanionPaid',
+      data: { colleagueId, markAsPaid: false, cancelReason: reason },
+    });
+    if (!remote.ok) {
+      showToast(remote.error || 'Erro ao cancelar vaga no Google Sheets.', 'danger');
+      return;
+    }
+    emailSentByServer = Boolean(remote.emailSent);
+  }
+
+  if (commitState(res.state)) {
+    closeCancelCompanionModal();
+    const updated = appState.colleagues.find((c) => c.id === colleagueId);
+    if (emailSentByServer) {
+      showToast(`Vaga cancelada (+1 vaga devolvida) e e-mail enviado para ${updated.email}!`, 'warning');
+    } else {
+      showToast('Vaga cancelada e devolvida (+1 vaga livre). Envie o aviso por e-mail ao colaborador.', 'warning');
+      if (updated) openEmailNoticeModal('cancellation', updated, reason);
+    }
+  }
+}
+
+function openEmailNoticeModal(type, colleague, reason = '') {
+  const mail = buildNotificationEmailData(type, colleague, appState.config, { reason });
+  $('email-notice-modal-title').textContent =
+    type === 'cancellation'
+      ? 'Enviar E-mail de Cancelamento'
+      : 'Enviar E-mail de Confirmação';
+  $('email-notice-lead').textContent =
+    type === 'cancellation'
+      ? `Destinatário: ${mail.to}. Como o app está em Modo Local (sem Google Apps Script conectado), clique abaixo para abrir a mensagem pronta no seu e-mail e avisar o colaborador.`
+      : `Destinatário: ${mail.to}. Clique abaixo para enviar o e-mail de confirmação pronto (ou conecte o Google Apps Script para envio 100% automático).`;
+  $('email-notice-subject').value = mail.subject;
+  $('email-notice-body').value = mail.body;
+  $('email-notice-mailto').href = mail.mailtoUrl;
+  $('email-notice-modal').classList.remove('is-hidden');
+}
+
+function closeEmailNoticeModal() {
+  $('email-notice-modal').classList.add('is-hidden');
 }
 
 // Sub-aba 2: Editar 28 Colaboradores
@@ -1027,6 +1296,7 @@ function populateSettingsForms() {
   $('cfg-event-subtitle').value = cfg.eventSubtitle || '';
   $('cfg-event-date').value = cfg.eventDate || '';
   $('cfg-event-location').value = cfg.eventLocation || '';
+  $('cfg-organizer-contact').value = cfg.organizerContact || 'Organização da Equipe SUTI';
   $('cfg-organizer-pin').value = cfg.organizerPin || '1234';
 
   $('cfg-backend-url').value = cfg.backendUrl || '';
@@ -1112,7 +1382,7 @@ async function handleSaveEventSettings(event) {
   event.preventDefault();
   const newPin = $('cfg-organizer-pin').value.trim();
   if (newPin.length < 4) {
-    showToast('O PIN do organizador deve ter pelo menos 4 caracteres.', 'danger');
+    showToast('O PIN ou senha do organizador deve ter pelo menos 4 caracteres.', 'danger');
     return;
   }
 
@@ -1126,6 +1396,7 @@ async function handleSaveEventSettings(event) {
       eventSubtitle: $('cfg-event-subtitle').value.trim() || appState.config.eventSubtitle,
       eventDate: $('cfg-event-date').value.trim() || appState.config.eventDate,
       eventLocation: $('cfg-event-location').value.trim() || appState.config.eventLocation,
+      organizerContact: $('cfg-organizer-contact').value.trim() || 'Organização da Equipe SUTI',
       organizerPin: newPin,
     },
   };
@@ -1139,7 +1410,7 @@ async function handleSaveEventSettings(event) {
   }
 
   if (commitState(nextState)) {
-    showToast('Dados do evento e PIN atualizados!', 'success');
+    showToast('Dados do evento, contato e PIN/senha atualizados!', 'success');
   }
 }
 
@@ -1224,6 +1495,7 @@ function openEditGuestModal(colleagueId) {
   $('edit-guest-attendance').value = colleague.attendance;
   $('edit-guest-has-companion').value = colleague.hasCompanion ? '1' : '0';
   $('edit-guest-companion-name').value = colleague.companionName || '';
+  $('edit-guest-finalized').checked = Boolean(colleague.finalized);
   setAlert($('edit-guest-error'), '');
 
   syncEditGuestModalFields();
@@ -1249,12 +1521,13 @@ async function handleEditGuestModalSubmit(event) {
   const attendance = $('edit-guest-attendance').value;
   const hasCompanion = attendance === ATTENDANCE.YES && $('edit-guest-has-companion').value === '1';
   const companionName = hasCompanion ? $('edit-guest-companion-name').value.trim() : '';
+  const finalized = Boolean($('edit-guest-finalized').checked);
 
   const res = updateColleagueRsvp(
     appState,
     colleagueId,
-    { attendance, hasCompanion, companionName },
-    { allowOrganizerBypassReceipt: true }
+    { attendance, hasCompanion, companionName, finalized },
+    { allowOrganizerBypassReceipt: true, isOrganizer: true }
   );
 
   if (!res.ok) {
@@ -1266,7 +1539,7 @@ async function handleEditGuestModalSubmit(event) {
     const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
       pin: appState.config.organizerPin,
       subAction: 'editColleagueRsvp',
-      data: { colleagueId, attendance, hasCompanion, companionName },
+      data: { colleagueId, attendance, hasCompanion, companionName, finalized },
     });
     if (!remote.ok) {
       setAlert($('edit-guest-error'), remote.error || 'Erro ao salvar no Google Sheets.');
@@ -1369,15 +1642,44 @@ function bindEvents() {
     renderColleagueView();
   });
 
-  // Formulário RSVP do Colaborador
-  $('rsvp-attendance-yes').addEventListener('change', syncColleagueFormVisibility);
-  $('rsvp-attendance-no').addEventListener('change', syncColleagueFormVisibility);
-  $('companion-count-0').addEventListener('change', syncColleagueFormVisibility);
-  $('companion-count-1').addEventListener('change', syncColleagueFormVisibility);
-  $('colleague-rsvp-form').addEventListener('submit', handleColleagueRsvpSubmit);
+  // Atualização automática em tempo real dos campos do Colaborador
+  $('rsvp-attendance-yes').addEventListener('change', () => {
+    syncColleagueFormVisibility();
+    autoSaveColleagueDraft({ silentToast: false });
+  });
+  $('rsvp-attendance-no').addEventListener('change', () => {
+    syncColleagueFormVisibility();
+    autoSaveColleagueDraft({ silentToast: false });
+  });
+  $('companion-count-0').addEventListener('change', () => {
+    syncColleagueFormVisibility();
+    autoSaveColleagueDraft({ silentToast: true });
+  });
+  $('companion-count-1').addEventListener('change', () => {
+    syncColleagueFormVisibility();
+    autoSaveColleagueDraft({ silentToast: true });
+  });
+
+  $('companion-name-input').addEventListener('input', () => {
+    if (companionNameDebounceTimer) window.clearTimeout(companionNameDebounceTimer);
+    companionNameDebounceTimer = window.setTimeout(() => {
+      companionNameDebounceTimer = null;
+      autoSaveColleagueDraft({ silentToast: true });
+    }, 450);
+  });
+  $('companion-name-input').addEventListener('blur', () => {
+    if (companionNameDebounceTimer) {
+      window.clearTimeout(companionNameDebounceTimer);
+      companionNameDebounceTimer = null;
+      autoSaveColleagueDraft({ silentToast: true });
+    }
+  });
+
+  // Botão Finalizar Resposta (trava edição futura)
+  $('colleague-rsvp-form').addEventListener('submit', handleFinalizeRsvp);
   $('btn-copy-pix').addEventListener('click', handleCopyPixCode);
 
-  // Upload e drag-and-drop de comprovante
+  // Upload e drag-and-drop de comprovante (confirma e bloqueia vaga imediatamente)
   const dropzone = $('receipt-dropzone');
   $('receipt-file-input').addEventListener('change', (e) => processReceiptFile(e.target.files?.[0]));
   dropzone.addEventListener('dragover', (e) => {
@@ -1395,9 +1697,14 @@ function bindEvents() {
     const colleague = getActiveColleague();
     openReceiptModal(draftReceipt, colleague ? `${colleague.name} (${colleague.txId})` : '');
   });
-  $('btn-remove-my-receipt').addEventListener('click', () => {
+  $('btn-remove-my-receipt').addEventListener('click', async () => {
+    const colleague = getActiveColleague();
+    if (colleague?.hasCompanion && colleague?.companionPaid) {
+      showToast('A vaga já foi confirmada e bloqueada. Apenas a organização pode cancelar.', 'danger');
+      return;
+    }
     draftReceipt = null;
-    renderDraftReceiptUI();
+    await autoSaveColleagueDraft({ receiptOverride: null, silentToast: true });
   });
 
   // Desbloqueio PIN / Senha do Organizador
@@ -1469,8 +1776,10 @@ function bindEvents() {
     const id = Number(btn.dataset.id);
     const action = btn.dataset.action;
 
-    if (action === 'toggle-paid') {
-      handleTogglePaid(id, btn.dataset.target === 'true');
+    if (action === 'open-cancel') {
+      openCancelCompanionModal(id);
+    } else if (action === 'confirm-companion') {
+      handleConfirmCompanion(id);
     } else if (action === 'view-receipt') {
       const colleague = appState.colleagues.find((c) => c.id === id);
       if (colleague?.receipt) {
@@ -1481,7 +1790,7 @@ function bindEvents() {
     }
   });
 
-  // Editor dos 28 colegas + importação em lote
+  // Editor dos 28 colaboradores + importação em lote
   $('org-directory-form').addEventListener('submit', handleDirectorySave);
   $('btn-toggle-bulk-import').addEventListener('click', () => {
     $('bulk-import-drawer').classList.toggle('is-hidden');
@@ -1523,14 +1832,39 @@ function bindEvents() {
   $('edit-guest-has-companion').addEventListener('change', syncEditGuestModalFields);
   $('org-edit-guest-form').addEventListener('submit', handleEditGuestModalSubmit);
 
+  $('btn-close-cancel-modal').addEventListener('click', closeCancelCompanionModal);
+  $('btn-abort-cancel-modal').addEventListener('click', closeCancelCompanionModal);
+  $('cancel-companion-modal').addEventListener('click', (e) => {
+    if (e.target === $('cancel-companion-modal')) closeCancelCompanionModal();
+  });
+  $('org-cancel-companion-form').addEventListener('submit', handleCancelCompanionSubmit);
+
+  $('btn-close-email-modal').addEventListener('click', closeEmailNoticeModal);
+  $('btn-close-email-modal-footer').addEventListener('click', closeEmailNoticeModal);
+  $('email-notice-modal').addEventListener('click', (e) => {
+    if (e.target === $('email-notice-modal')) closeEmailNoticeModal();
+  });
+  $('btn-copy-email-body').addEventListener('click', async () => {
+    const text = `${$('email-notice-subject').value}\n\n${$('email-notice-body').value}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Texto do e-mail copiado!', 'success');
+    } catch {
+      $('email-notice-body').select();
+      document.execCommand('copy');
+      showToast('Texto do e-mail copiado!', 'success');
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeReceiptModal();
       closeEditGuestModal();
+      closeCancelCompanionModal();
+      closeEmailNoticeModal();
     }
   });
 
-  // Sincronização em tempo real entre múltiplas abas do navegador
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY) {
       appState = loadLocalState();

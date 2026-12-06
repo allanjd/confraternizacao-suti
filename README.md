@@ -10,27 +10,28 @@ Aplicação web completa, responsiva e pronta para uso para gerenciar a lista de
 - **Reserva inicial:** 28 vagas reservadas para colaboradores e **7 vagas imediatas** para acompanhantes.
 - **Liberação dinâmica de vagas:** cada colaborador que registrar `"Não vou"` libera automaticamente `+1` vaga disponível para acompanhante pago.
 - **Acompanhantes (`R$ 45,00`, máx. 1 por colaborador):**
-  - A vaga só é efetivamente consumida/garantida após o organizador marcar como **`"Pago"`**.
-  - Sem pagamento confirmado, fica em **`"Aguardando Pagamento"`** se houver vagas livres (`> 0`), ou automaticamente em **`"Fila de Espera"`** se todas as 35 vagas estiverem ocupadas/reservadas.
-- **Trava de capacidade máxima:** bloqueia confirmação de pagamento de acompanhantes (e reativação de desistentes) quando `35 - confirmados - semResposta - acompanhantesPagos === 0`.
+  - Ao subir o comprovante de pagamento com vaga disponível, a vaga do acompanhante é **confirmada e bloqueada imediatamente** (consumindo 1 vaga para evitar concorrência).
+  - **Somente o organizador** pode cancelar uma vaga já bloqueada — ao cancelar, `+1` vaga retorna imediatamente para a disponibilidade geral e o colaborador recebe um e-mail informando o cancelamento e o motivo.
+  - Caso todas as 35 vagas já estejam ocupadas/reservadas ao enviar o comprovante, o acompanhante entra automaticamente na **`"Fila de Espera"`**.
+- **Trava de capacidade máxima:** bloqueia confirmação de acompanhantes (e reativação de desistentes) quando `35 - confirmados - semResposta - acompanhantesConfirmados === 0`.
 
 ### 2. Painel de Resumo (Dashboard) em Tempo Real
 - **Visão do Colaborador (simplificada):** exibe apenas 3 indicadores essenciais — **Pessoas Confirmadas**, **Faltam Responder** e **Vagas Livres p/ Acompanhantes**.
-- **Visão do Organizador (completa após PIN):** exibe os 6 cartões gerenciais (`Capacidade Total`, `Colaboradores Confirmados`, `Desistências`, `Sem Resposta`, `Acompanhantes Pagos`, `Vagas Livres p/ Acompanhantes`) + barra visual de distribuição das 35 vagas.
+- **Visão do Organizador (completa após PIN/senha):** exibe os 6 cartões gerenciais (`Capacidade Total`, `Colaboradores Confirmados`, `Desistências`, `Sem Resposta`, `Acompanhantes Pagos`, `Vagas Livres p/ Acompanhantes`) + barra visual de distribuição das 35 vagas.
 
 ### 3. Área do Colaborador
 - Validação estrita do e-mail institucional contra a lista oficial dos 28 colaboradores (com suporte a código **OTP por e-mail** via Google Apps Script).
-- Escolha clara entre **`"Vou"`** e **`"Não vou"`**.
-- Opção de `0` ou `1` acompanhante com **Nome Completo** e **anexo obrigatório do comprovante** (imagem PNG/JPG/WebP com compressão automática ou PDF).
+- **Atualização automática em tempo real:** todos os campos salvam automaticamente sem necessidade de botão "Salvar".
+- **Botão "Finalizar Resposta":** valida presença/comprovante e **trava definitivamente a resposta** — após finalizar, o colaborador não consegue mais editar e é orientado a entrar em contato com a organização para qualquer alteração.
+- **Notificações por e-mail:** envio automático via Google Apps Script (`MailApp`) na confirmação de vaga e no cancelamento pelo organizador (e link `mailto:` pré-preenchido em Modo Local).
 
 ### 4. Pix Copia e Cola (Padrão EMV / Banco Central) + QR Code
 - Configurável no Modo Organizador: **Chave Pix**, **Nome do Recebedor** (normalizado sem acentos, máx. 25 caracteres) e **Cidade** (normalizada sem acentos, máx. 15 caracteres, padrão `CUIABA`).
 - Geração automática de payload BR Code válido com valor fixo `45.00`, identificador curto único por colaborador (`FESTA01` até `FESTA28`), cálculo exato de **CRC16-CCITT (`0x1021`)**, **QR Code SVG** e botão **"Copiar Código Pix"**.
 
-### 5. Modo Organizador (PIN padrão: `1234`)
-- Tabela completa dos 28 colaboradores com busca e filtros por status (`Vou`, `Não vou`, `Sem resposta`, `Aguardando Pgto`, `Pagos`, `Fila de Espera`).
-- Visualização de comprovantes anexados (imagem ou PDF) em modal.
-- Botão rápido para confirmar **`"Pago"`** ou estornar, bloqueado automaticamente em lotação máxima (`35/35`).
+### 5. Modo Organizador (PIN/senha padrão: `1234`)
+- Tabela completa dos 28 colaboradores com busca, indicador de `Finalizado`, filtros por status (`Vou`, `Não vou`, `Sem resposta`, `Aguardando Compr.`, `Confirmados`, `Fila de Espera`, `Cancelados`) e visualização de comprovantes em modal.
+- **Cancelar Vaga** (com motivo opcional + disparo de e-mail ao colaborador) e **Confirmar Vaga** (para promover da fila de espera), além de opção para reabrir edição de um colaborador finalizado.
 - Editor direto dos 28 colaboradores (nome e e-mail institucional) + **importação rápida em lote** colada do Excel/CSV.
 - Exportação **CSV** (UTF-8 BOM compatível com Excel pt-BR), exportação/importação **JSON** com validação de capacidade, e integração pronta com **Google Apps Script + Google Sheets/Drive**.
 

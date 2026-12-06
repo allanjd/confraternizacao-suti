@@ -126,10 +126,17 @@ export async function verifyEmailOtp(backendUrl, email, code) {
 }
 
 /**
- * Envia confirmação de presença do colega (com comprovante opcional para upload no Drive).
+ * Envia confirmação/auto-save de presença do colaborador (com comprovante opcional para upload no Drive).
  */
-export async function submitRemoteRsvp(backendUrl, { email, sessionToken, rsvp }) {
-  return callGasBackend(backendUrl, 'submitRsvp', { email, sessionToken, rsvp });
+export async function submitRemoteRsvp(backendUrl, { email, sessionToken, rsvp, autoSave = false }) {
+  return callGasBackend(backendUrl, 'submitRsvp', { email, sessionToken, rsvp, autoSave });
+}
+
+/**
+ * Finaliza a resposta do colaborador no backend GAS (trava edições futuras + dispara e-mail de confirmação).
+ */
+export async function finalizeRemoteRsvp(backendUrl, { email, sessionToken }) {
+  return callGasBackend(backendUrl, 'finalizeRsvp', { email, sessionToken });
 }
 
 /**

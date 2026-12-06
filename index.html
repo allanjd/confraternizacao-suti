@@ -267,16 +267,16 @@
               </div>
             </li>
             <li>
-              <span class="rule-badge badge-red">Confirmação</span>
+              <span class="rule-badge badge-red">Bloqueio</span>
               <div>
-                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida após confirmação do pagamento pelo organizador. Sem vagas livres no momento, o pedido entra na <strong>Fila de Espera</strong>.
+                <strong>Confirmação imediata:</strong> ao subir o comprovante com vaga livre, a vaga do acompanhante já é <strong>confirmada e bloqueada</strong> (com aviso por e-mail). Depois de <strong>Finalizar</strong>, alterações devem ser solicitadas à organização.
               </div>
             </li>
           </ul>
         </aside>
       </div>
 
-      <!-- Estado B: Formulário de Confirmação do Colaborador Identificado -->
+      <!-- Estado B: Formulário / Resumo do Colaborador Identificado -->
       <div id="colleague-rsvp-view" class="is-hidden">
         <div class="card card-elevated rsvp-card">
           <div class="colleague-identity-bar">
@@ -298,7 +298,30 @@
             </div>
           </div>
 
+          <!-- Alerta de cancelamento pela organização (se aplicável) -->
+          <div class="alert alert-danger is-hidden" id="colleague-cancelled-banner" role="alert" style="margin-bottom: 16px;"></div>
+
+          <!-- Cartão Bloqueado após Finalização -->
+          <div id="colleague-finalized-card" class="finalized-summary is-hidden">
+            <div class="alert alert-info finalized-lock-banner">
+              <strong>Resposta finalizada e travada para edição.</strong>
+              <span id="finalized-contact-hint">
+                Caso precise alterar alguma informação ou cancelar, entre em contato com a Organização da Equipe SUTI.
+              </span>
+            </div>
+
+            <dl class="finalized-summary-grid" id="finalized-summary-grid"></dl>
+
+            <div class="btn-row" id="finalized-extra-actions"></div>
+          </div>
+
+          <!-- Formulário com Atualização Automática + Botão Finalizar -->
           <form id="colleague-rsvp-form" class="form-stack" novalidate>
+            <div class="autosave-bar">
+              <span class="autosave-dot" aria-hidden="true"></span>
+              <span id="autosave-status-text">As alterações são salvas automaticamente conforme você preenche.</span>
+            </div>
+
             <!-- Escolha de Presença -->
             <fieldset class="choice-fieldset">
               <legend>Você vai participar da confraternização?</legend>
@@ -415,11 +438,11 @@
                   </div>
                 </div>
 
-                <!-- Anexo Obrigatório do Comprovante -->
+                <!-- Anexo Obrigatório do Comprovante (confirma e bloqueia a vaga imediatamente) -->
                 <div class="receipt-upload-box" id="receipt-upload-box">
                   <div class="receipt-upload-header">
                     <label for="receipt-file-input">Comprovante de pagamento Pix (Imagem ou PDF) *</label>
-                    <span class="required-chip">Obrigatório</span>
+                    <span class="required-chip" id="receipt-status-chip">Confirma e bloqueia a vaga</span>
                   </div>
 
                   <div class="dropzone" id="receipt-dropzone">
@@ -461,10 +484,15 @@
 
             <div class="alert alert-danger is-hidden" id="colleague-rsvp-error" role="alert"></div>
 
-            <div class="form-footer-actions">
-              <button type="submit" class="btn btn-primary btn-lg" id="btn-save-rsvp">
-                Salvar Confirmação
-              </button>
+            <div class="form-footer-actions finalize-footer">
+              <div>
+                <button type="submit" class="btn btn-primary btn-lg" id="btn-finalize-rsvp">
+                  Finalizar Resposta
+                </button>
+                <p class="finalize-warning-note">
+                  Os campos já salvam automaticamente. Ao clicar em <strong>Finalizar</strong>, você não poderá mais editar sua resposta.
+                </p>
+              </div>
               <span class="saved-timestamp" id="colleague-last-updated"></span>
             </div>
           </form>
@@ -563,9 +591,10 @@
                 <button type="button" class="filter-pill" data-filter="vou">Vou</button>
                 <button type="button" class="filter-pill" data-filter="nao_vou">Não vou</button>
                 <button type="button" class="filter-pill" data-filter="sem_resposta">Sem resposta</button>
-                <button type="button" class="filter-pill" data-filter="aguardando_pagamento">Aguardando Pgto</button>
-                <button type="button" class="filter-pill" data-filter="pago">Pagos</button>
+                <button type="button" class="filter-pill" data-filter="aguardando_pagamento">Aguardando Compr.</button>
+                <button type="button" class="filter-pill" data-filter="pago">Confirmados</button>
                 <button type="button" class="filter-pill" data-filter="fila_de_espera">Fila de Espera</button>
+                <button type="button" class="filter-pill" data-filter="cancelado">Cancelados</button>
               </div>
             </div>
 
@@ -701,6 +730,11 @@
               </div>
 
               <div class="form-group">
+                <label for="cfg-organizer-contact">Contato da Organização (exibido nos e-mails e após finalizar)</label>
+                <input type="text" id="cfg-organizer-contact" maxlength="120" placeholder="Ex.: organização SUTI (ramal / e-mail / WhatsApp)" />
+              </div>
+
+              <div class="form-group">
                 <label for="cfg-organizer-pin">Novo PIN ou Senha do Organizador (4 a 20 caracteres)</label>
                 <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="20" placeholder="Padrão: 1234" />
               </div>
@@ -713,9 +747,9 @@
             <!-- Cartão Persistência Compartilhada (Google Apps Script) -->
             <form class="card card-elevated form-stack settings-full-width" id="org-backend-settings-form" novalidate>
               <div class="card-header">
-                <h3>Compartilhamento em Tempo Real (Google Apps Script + Sheets/Drive)</h3>
+                <h3>Compartilhamento em Tempo Real &amp; E-mails Automáticos (Google Apps Script)</h3>
                 <p>
-                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colaboradores, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
+                  Por padrão, os dados são salvos no navegador (<code>localStorage</code>) e os avisos por e-mail abrem prontos no seu cliente de e-mail. Para sincronizar em tempo real entre todos os 28 colaboradores, armazenar comprovantes no Google Drive e disparar <strong>e-mails automáticos de confirmação e cancelamento</strong> (além de OTP), cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
                 </p>
               </div>
 
@@ -746,7 +780,7 @@
           <div class="export-grid">
             <article class="card card-elevated export-card">
               <h3>Exportar Planilha (CSV)</h3>
-              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colaboradores, presença, acompanhante, TxID Pix, status e comprovante.</p>
+              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colaboradores, presença, status de finalização, acompanhante, TxID Pix e comprovante.</p>
               <button type="button" class="btn btn-primary" id="btn-export-csv">
                 Baixar CSV (.csv)
               </button>
@@ -838,6 +872,11 @@
           </div>
         </div>
 
+        <label class="checkbox-row" for="edit-guest-finalized">
+          <input type="checkbox" id="edit-guest-finalized" />
+          <span>Resposta finalizada (desmarque para liberar edição ao colaborador novamente)</span>
+        </label>
+
         <div class="alert alert-danger is-hidden" id="edit-guest-error" role="alert"></div>
 
         <div class="modal-footer-inline">
@@ -845,6 +884,60 @@
           <button type="submit" class="btn btn-primary" id="btn-save-edit-modal">Salvar Alterações</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Cancelar Vaga de Acompanhante (Organizador) -->
+  <div class="modal-backdrop is-hidden" id="cancel-companion-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-companion-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="cancel-companion-modal-title">Cancelar Vaga do Acompanhante</h3>
+        <button type="button" class="icon-btn" id="btn-close-cancel-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+      <form id="org-cancel-companion-form" class="modal-body form-stack" novalidate>
+        <input type="hidden" id="cancel-companion-id" />
+        <div class="alert alert-warning" id="cancel-companion-summary"></div>
+        <div class="form-group">
+          <label for="cancel-companion-reason">Motivo do cancelamento (enviado no e-mail ao colaborador)</label>
+          <textarea
+            id="cancel-companion-reason"
+            rows="3"
+            placeholder="Ex.: Comprovante ilegível ou valor divergente de R$ 45,00. Entre em contato para regularizar."
+          ></textarea>
+        </div>
+        <div class="modal-footer-inline">
+          <button type="button" class="btn btn-ghost" id="btn-abort-cancel-modal">Voltar</button>
+          <button type="submit" class="btn btn-danger-outline" id="btn-confirm-cancel-companion">
+            Confirmar Cancelamento e Devolver Vaga
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Aviso / Envio de E-mail (quando em Modo Local sem GAS) -->
+  <div class="modal-backdrop is-hidden" id="email-notice-modal" role="dialog" aria-modal="true" aria-labelledby="email-notice-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="email-notice-modal-title">Notificação por E-mail</h3>
+        <button type="button" class="icon-btn" id="btn-close-email-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="alert alert-info" id="email-notice-lead"></div>
+        <div class="form-group">
+          <label for="email-notice-subject">Assunto</label>
+          <input type="text" id="email-notice-subject" readonly />
+        </div>
+        <div class="form-group">
+          <label for="email-notice-body">Mensagem pronta</label>
+          <textarea id="email-notice-body" rows="7" readonly></textarea>
+        </div>
+        <div class="modal-footer-inline">
+          <a id="email-notice-mailto" class="btn btn-primary" href="#">Abrir no E-mail</a>
+          <button type="button" class="btn btn-outline" id="btn-copy-email-body">Copiar Texto</button>
+          <button type="button" class="btn btn-ghost" id="btn-close-email-modal-footer">Fechar</button>
+        </div>
+      </div>
     </div>
   </div>
 

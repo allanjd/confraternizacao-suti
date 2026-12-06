@@ -10,9 +10,12 @@ import {
   createInitialState,
 } from '../src/js/constants.js';
 import {
+  buildNotificationEmailData,
   computeDashboardMetrics,
+  finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
+  setColleagueFinalizedStatus,
   setCompanionPaymentStatus,
   updateColleagueRsvp,
   updateColleaguesDirectory,
@@ -28,7 +31,7 @@ const FAKE_RECEIPT = {
   uploadedAt: '2026-12-01T12:00:00.000Z',
 };
 
-test('Estado inicial reserva 28 vagas para colegas e deixa exatamente 7 vagas livres para acompanhantes', () => {
+test('Estado inicial reserva 28 vagas para colaboradores e deixa exatamente 7 vagas livres para acompanhantes', () => {
   const state = createInitialState();
   assert.equal(state.colleagues.length, COLLEAGUE_COUNT);
   assert.equal(state.colleagues[0].txId, 'FESTA01');
@@ -52,7 +55,7 @@ test('Desistência ("Não vou") libera +1 vaga para acompanhante automaticamente
     hasCompanion: false,
     companionName: '',
     receipt: null,
-  });
+  }, { autoSave: true });
   assert.equal(res1.ok, true);
   state = res1.state;
 
@@ -62,76 +65,74 @@ test('Desistência ("Não vou") libera +1 vaga para acompanhante automaticamente
   assert.equal(metrics.vagasLivresAcompanhantes, 8);
 });
 
-test('Confirmar presença ("Vou") sem acompanhante mantém a mesma vaga (de Sem Resposta para Vou)', () => {
+test('Subir comprovante confirma e bloqueia a vaga do acompanhante imediatamente; só o organizador pode cancelar', () => {
   let state = createInitialState();
 
-  const res = updateColleagueRsvp(state, 1, {
-    attendance: ATTENDANCE.YES,
-    hasCompanion: false,
-    companionName: '',
-    receipt: null,
-  });
-  assert.equal(res.ok, true);
-  const metrics = computeDashboardMetrics(res.state.colleagues);
-  assert.equal(metrics.colegasConfirmados, 1);
-  assert.equal(metrics.semResposta, 27);
-  assert.equal(metrics.vagasLivresAcompanhantes, 7);
+  // Auto-save parcial: escolheu "Vou" + 1 acompanhante ainda sem comprovante
+  const step1 = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Maria Clara Silva', receipt: null },
+    { autoSave: true }
+  );
+  assert.equal(step1.ok, true);
+  assert.equal(step1.justConfirmedCompanion, false);
+  assert.equal(step1.metrics.vagasLivresAcompanhantes, 7);
+  state = step1.state;
+
+  // Subiu comprovante -> confirma e bloqueia a vaga imediatamente!
+  const step2 = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Maria Clara Silva', receipt: FAKE_RECEIPT },
+    { autoSave: true }
+  );
+  assert.equal(step2.ok, true);
+  assert.equal(step2.justConfirmedCompanion, true);
+  assert.equal(step2.companionStatus, COMPANION_STATUS.PAID);
+  assert.equal(step2.metrics.acompanhantesPagos, 1);
+  assert.equal(step2.metrics.pessoasConfirmadas, 2);
+  assert.equal(step2.metrics.vagasLivresAcompanhantes, 6);
+  state = step2.state;
+
+  // Colaborador NÃO pode remover comprovante nem cancelar a vaga bloqueada sozinho
+  const tryRemove = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  );
+  assert.equal(tryRemove.ok, false);
+  assert.match(tryRemove.error, /bloqueada/i);
+
+  // Somente o organizador pode cancelar -> devolve +1 vaga imediatamente
+  const cancelRes = setCompanionPaymentStatus(state, 1, false, 'Comprovante ilegível');
+  assert.equal(cancelRes.ok, true);
+  assert.equal(cancelRes.metrics.acompanhantesPagos, 0);
+  assert.equal(cancelRes.metrics.vagasLivresAcompanhantes, 7);
+  assert.equal(getCompanionStatus(cancelRes.colleague, cancelRes.metrics), COMPANION_STATUS.CANCELLED);
+  assert.equal(cancelRes.colleague.companionCancelReason, 'Comprovante ilegível');
 });
 
-test('Exige comprovante de pagamento e nome completo ao registrar acompanhante', () => {
-  const state = createInitialState();
-
-  const missingName = updateColleagueRsvp(state, 1, {
-    attendance: ATTENDANCE.YES,
-    hasCompanion: true,
-    companionName: 'Al',
-    receipt: FAKE_RECEIPT,
-  });
-  assert.equal(missingName.ok, false);
-  assert.match(missingName.error, /nome completo/i);
-
-  const missingReceipt = updateColleagueRsvp(state, 1, {
-    attendance: ATTENDANCE.YES,
-    hasCompanion: true,
-    companionName: 'Maria Clara Silva',
-    receipt: null,
-  });
-  assert.equal(missingReceipt.ok, false);
-  assert.match(missingReceipt.error, /comprovante/i);
-
-  const valid = updateColleagueRsvp(state, 1, {
-    attendance: ATTENDANCE.YES,
-    hasCompanion: true,
-    companionName: 'Maria Clara Silva',
-    receipt: FAKE_RECEIPT,
-  });
-  assert.equal(valid.ok, true);
-  assert.equal(valid.companionStatus, COMPANION_STATUS.AWAITING_PAYMENT);
-  // Vaga ainda NÃO é consumida antes da confirmação de pagamento ("Pago")
-  assert.equal(valid.metrics.acompanhantesPagos, 0);
-  assert.equal(valid.metrics.vagasLivresAcompanhantes, 7);
-});
-
-test('Trava de capacidade máxima (35 vagas): bloqueia 8º acompanhante pago e coloca pendentes na Fila de Espera', () => {
+test('Trava de capacidade máxima (35 vagas): 7 comprovantes bloqueiam as 7 vagas e o 8º entra na Fila de Espera', () => {
   let state = createInitialState();
 
-  // 8 colegas confirmam presença com acompanhante
-  for (let id = 1; id <= 8; id += 1) {
-    const r = updateColleagueRsvp(state, id, {
-      attendance: ATTENDANCE.YES,
-      hasCompanion: true,
-      companionName: `Acompanhante ${id}`,
-      receipt: FAKE_RECEIPT,
-    });
-    assert.equal(r.ok, true);
-    state = r.state;
-  }
-
-  // Confirma pagamento dos primeiros 7 acompanhantes (28 colegas + 7 pagos = 35 vagas)
+  // 7 colaboradores sobem comprovante -> todas as 7 vagas ficam bloqueadas imediatamente
   for (let id = 1; id <= 7; id += 1) {
-    const p = setCompanionPaymentStatus(state, id, true);
-    assert.equal(p.ok, true);
-    state = p.state;
+    const r = updateColleagueRsvp(
+      state,
+      id,
+      {
+        attendance: ATTENDANCE.YES,
+        hasCompanion: true,
+        companionName: `Acompanhante ${id}`,
+        receipt: FAKE_RECEIPT,
+      },
+      { autoSave: true }
+    );
+    assert.equal(r.ok, true);
+    assert.equal(r.justConfirmedCompanion, true);
+    state = r.state;
   }
 
   let metrics = computeDashboardMetrics(state.colleagues);
@@ -140,57 +141,127 @@ test('Trava de capacidade máxima (35 vagas): bloqueia 8º acompanhante pago e c
   assert.equal(metrics.ocupacaoEfetivaEReservada, 35);
   assert.equal(metrics.arrecadacaoConfirmada, 7 * COMPANION_PRICE);
 
-  // O 8º acompanhante (ainda não pago) deve estar automaticamente em "Fila de Espera"
-  assert.equal(getCompanionStatus(state.colleagues[7], metrics), COMPANION_STATUS.WAITLIST);
+  // O 8º colaborador sobe comprovante com lotação 35/35 -> entra na Fila de Espera (não ultrapassa 35!)
+  const res8 = updateColleagueRsvp(
+    state,
+    8,
+    {
+      attendance: ATTENDANCE.YES,
+      hasCompanion: true,
+      companionName: 'Acompanhante 8',
+      receipt: FAKE_RECEIPT,
+    },
+    { autoSave: true }
+  );
+  assert.equal(res8.ok, true);
+  assert.equal(res8.justConfirmedCompanion, false);
+  assert.equal(res8.companionStatus, COMPANION_STATUS.WAITLIST);
+  assert.equal(res8.metrics.ocupacaoEfetivaEReservada, 35);
+  state = res8.state;
 
-  // Tentar confirmar pagamento do 8º acompanhante deve ser BLOQUEADO
-  const blockedPay = setCompanionPaymentStatus(state, 8, true);
-  assert.equal(blockedPay.ok, false);
-  assert.match(blockedPay.error, /bloqueada/i);
+  // Organizador também fica bloqueado de confirmar o 8º sem vaga livre
+  const blockedConfirm = setCompanionPaymentStatus(state, 8, true);
+  assert.equal(blockedConfirm.ok, false);
+  assert.match(blockedConfirm.error, /bloqueada/i);
 
-  // Agora o colega #28 desiste ("Não vou") -> libera +1 vaga!
-  const drop = updateColleagueRsvp(state, 28, {
-    attendance: ATTENDANCE.NO,
-    hasCompanion: false,
-    companionName: '',
-    receipt: null,
-  });
-  assert.equal(drop.ok, true);
-  state = drop.state;
+  // Colaborador #28 desiste ("Não vou") -> libera +1 vaga -> organizador consegue confirmar o 8º!
+  state = updateColleagueRsvp(
+    state,
+    28,
+    { attendance: ATTENDANCE.NO, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
 
-  metrics = computeDashboardMetrics(state.colleagues);
-  assert.equal(metrics.vagasLivresAcompanhantes, 1);
-  // O 8º acompanhante transita automaticamente de "Fila de Espera" para "Aguardando Pagamento"
-  assert.equal(getCompanionStatus(state.colleagues[7], metrics), COMPANION_STATUS.AWAITING_PAYMENT);
+  const confirm8 = setCompanionPaymentStatus(state, 8, true);
+  assert.equal(confirm8.ok, true);
+  assert.equal(confirm8.metrics.acompanhantesPagos, 8);
+  assert.equal(confirm8.metrics.vagasLivresAcompanhantes, 0);
+  state = confirm8.state;
 
-  // Agora o organizador consegue confirmar o pagamento do 8º acompanhante!
-  const paid8 = setCompanionPaymentStatus(state, 8, true);
-  assert.equal(paid8.ok, true);
-  state = paid8.state;
-
-  metrics = computeDashboardMetrics(state.colleagues);
-  assert.equal(metrics.acompanhantesPagos, 8);
-  assert.equal(metrics.desistencias, 1);
-  assert.equal(metrics.ocupacaoEfetivaEReservada, 35);
-  assert.equal(metrics.vagasLivresAcompanhantes, 0);
-
-  // Se o colega #28 (que desistiu) tentar voltar para "Vou" com 35/35 ocupadas, também é bloqueado!
-  const rejoinBlocked = updateColleagueRsvp(state, 28, {
-    attendance: ATTENDANCE.YES,
-    hasCompanion: false,
-    companionName: '',
-    receipt: null,
-  });
+  // Colaborador #28 tenta voltar para "Vou" com 35/35 lotado -> bloqueado!
+  const rejoinBlocked = updateColleagueRsvp(
+    state,
+    28,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  );
   assert.equal(rejoinBlocked.ok, false);
   assert.match(rejoinBlocked.error, /35 vagas/i);
-
-  // Se o organizador estornar o 8º acompanhante, libera 1 vaga novamente
-  const refund = setCompanionPaymentStatus(state, 8, false);
-  assert.equal(refund.ok, true);
-  assert.equal(refund.metrics.vagasLivresAcompanhantes, 1);
 });
 
-test('Validação estrita de e-mail institucional contra a lista dos 28 colegas', () => {
+test('Finalizar valida campos obrigatórios e trava edições futuras pelo colaborador (apenas organizador pode reabrir)', () => {
+  let state = createInitialState();
+
+  // Tentar finalizar sem responder presença falha
+  const emptyFin = finalizeColleagueRsvp(state, 1);
+  assert.equal(emptyFin.ok, false);
+
+  // Auto-save com acompanhante mas sem comprovante ainda
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Carlos Alberto', receipt: null },
+    { autoSave: true }
+  ).state;
+
+  // Finalizar sem comprovante deve bloquear
+  const noReceiptFin = finalizeColleagueRsvp(state, 1);
+  assert.equal(noReceiptFin.ok, false);
+  assert.match(noReceiptFin.error, /comprovante/i);
+
+  // Anexa comprovante e finaliza
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Carlos Alberto', receipt: FAKE_RECEIPT },
+    { autoSave: true }
+  ).state;
+
+  const fin = finalizeColleagueRsvp(state, 1);
+  assert.equal(fin.ok, true);
+  assert.equal(fin.colleague.finalized, true);
+  state = fin.state;
+
+  // Após finalizar, colaborador não pode mais editar sua resposta
+  const blockedEdit = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Outro Nome', receipt: FAKE_RECEIPT },
+    { autoSave: true, isOrganizer: false }
+  );
+  assert.equal(blockedEdit.ok, false);
+  assert.match(blockedEdit.error, /finalizada/i);
+
+  // Organizador pode editar e reabrir
+  const reopened = setColleagueFinalizedStatus(state, 1, false);
+  assert.equal(reopened.ok, true);
+  assert.equal(reopened.state.colleagues[0].finalized, false);
+});
+
+test('Gerador de e-mails monta mensagens corretas para confirmação e cancelamento com motivo', () => {
+  let state = createInitialState();
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Carlos Alberto', receipt: FAKE_RECEIPT },
+    { autoSave: true }
+  ).state;
+
+  const confirmMail = buildNotificationEmailData('confirmation', state.colleagues[0], state.config);
+  assert.equal(confirmMail.to, 'ana.silva@suti.gov.br');
+  assert.match(confirmMail.subject, /confirmada/i);
+  assert.match(confirmMail.body, /Carlos Alberto/);
+  assert.ok(confirmMail.mailtoUrl.startsWith('mailto:'));
+
+  const cancelMail = buildNotificationEmailData('cancellation', state.colleagues[0], state.config, {
+    reason: 'Valor divergente',
+  });
+  assert.match(cancelMail.subject, /cancelada/i);
+  assert.match(cancelMail.body, /Valor divergente/);
+  assert.match(cancelMail.body, /contato/i);
+});
+
+test('Validação estrita de e-mail institucional contra a lista dos 28 colaboradores', () => {
   const state = createInitialState();
   const found = findColleagueByEmail(state, '  ANA.SILVA@SUTI.GOV.BR ');
   assert.ok(found);
@@ -201,7 +272,7 @@ test('Validação estrita de e-mail institucional contra a lista dos 28 colegas'
   assert.equal(notFound, null);
 });
 
-test('Edição da lista dos 28 colegas impede e-mails duplicados e mantém TxID FESTA01..FESTA28', () => {
+test('Edição da lista dos 28 colaboradores impede e-mails duplicados e mantém TxID FESTA01..FESTA28', () => {
   const state = createInitialState();
   const updates = state.colleagues.map((c) => ({ id: c.id, name: c.name, email: c.email }));
   updates[0].name = 'Ana Paula SUTI';
@@ -212,7 +283,6 @@ test('Edição da lista dos 28 colegas impede e-mails duplicados e mantém TxID 
   assert.equal(okRes.state.colleagues[0].txId, 'FESTA01');
   assert.equal(okRes.state.colleagues[0].email, 'anapaula.suti@orgao.gov.br');
 
-  // Duplicado
   updates[1].email = 'anapaula.suti@orgao.gov.br';
   const dupRes = updateColleaguesDirectory(state, updates);
   assert.equal(dupRes.ok, false);
@@ -221,7 +291,6 @@ test('Edição da lista dos 28 colegas impede e-mails duplicados e mantém TxID 
 
 test('Importação JSON bloqueia estados inválidos que ultrapassem 35 vagas ocupadas/reservadas', () => {
   const state = createInitialState();
-  // Força 8 acompanhantes pagos com 28 colegas reservados (total = 36 > 35)
   for (let i = 0; i < 8; i += 1) {
     state.colleagues[i].attendance = ATTENDANCE.YES;
     state.colleagues[i].hasCompanion = true;

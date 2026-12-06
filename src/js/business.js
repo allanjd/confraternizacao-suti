@@ -1,7 +1,9 @@
 /**
  * Regras de negócio puras da Confraternização da Equipe SUTI.
- * Garante invariantes de capacidade (máximo 35 vagas), liberação dinâmica por desistências,
- * efetivação de acompanhantes apenas após pagamento confirmado ("Pago") e cálculo de fila de espera.
+ * - Capacidade máxima travada em 35 vagas (28 colaboradores isentos + acompanhantes pagos R$ 45,00).
+ * - Confirmação e bloqueio imediato da vaga do acompanhante ao subir comprovante (quando há vaga livre).
+ * - Somente o organizador pode cancelar uma vaga de acompanhante confirmada (devolvendo +1 vaga).
+ * - Atualização automática em tempo real + trava definitiva após o colaborador clicar em "Finalizar".
  */
 
 import {
@@ -36,6 +38,8 @@ export function computeDashboardMetrics(colleagues) {
   let semResposta = 0;
   let acompanhantesPagos = 0;
   let totalAcompanhantesSolicitados = 0;
+  let acompanhantesCancelados = 0;
+  let finalizados = 0;
 
   for (const c of colleagues) {
     if (c.attendance === ATTENDANCE.YES) {
@@ -46,10 +50,16 @@ export function computeDashboardMetrics(colleagues) {
       semResposta += 1;
     }
 
+    if (c.finalized) {
+      finalizados += 1;
+    }
+
     if (c.attendance === ATTENDANCE.YES && c.hasCompanion) {
       totalAcompanhantesSolicitados += 1;
       if (c.companionPaid) {
         acompanhantesPagos += 1;
+      } else if (c.companionCancelled) {
+        acompanhantesCancelados += 1;
       }
     }
   }
@@ -61,10 +71,10 @@ export function computeDashboardMetrics(colleagues) {
     MAX_CAPACITY - colegasConfirmados - semResposta - acompanhantesPagos
   );
 
-  // Conta pendentes conforme a disponibilidade real no momento
-  const acompanhantesNaoPagos = totalAcompanhantesSolicitados - acompanhantesPagos;
-  const aguardandoPagamento = vagasLivresAcompanhantes > 0 ? acompanhantesNaoPagos : 0;
-  const filaDeEspera = vagasLivresAcompanhantes === 0 ? acompanhantesNaoPagos : 0;
+  const acompanhantesNaoPagos =
+    totalAcompanhantesSolicitados - acompanhantesPagos - acompanhantesCancelados;
+  const aguardandoPagamento = vagasLivresAcompanhantes > 0 ? Math.max(0, acompanhantesNaoPagos) : 0;
+  const filaDeEspera = vagasLivresAcompanhantes === 0 ? Math.max(0, acompanhantesNaoPagos) : 0;
 
   return {
     capacidadeTotal: MAX_CAPACITY,
@@ -73,7 +83,9 @@ export function computeDashboardMetrics(colleagues) {
     pessoasConfirmadas,
     desistencias,
     semResposta,
+    finalizados,
     acompanhantesPagos,
+    acompanhantesCancelados,
     totalAcompanhantesSolicitados,
     aguardandoPagamento,
     filaDeEspera,
@@ -86,11 +98,12 @@ export function computeDashboardMetrics(colleagues) {
 }
 
 /**
- * Retorna o status dinâmico do acompanhante de um colega conforme o estado atual das vagas.
- * - "pago": pagamento de R$ 45,00 confirmado pelo organizador (vaga garantida)
- * - "aguardando_pagamento": sem pagamento confirmado e existem vagas livres (> 0)
- * - "fila_de_espera": sem pagamento confirmado e vagas livres === 0
- * - "sem_acompanhante": colega não vai ou não informou acompanhante
+ * Retorna o status dinâmico do acompanhante de um colaborador:
+ * - "pago": comprovante enviado com vaga livre ou confirmado pelo organizador (vaga bloqueada)
+ * - "cancelado": vaga cancelada pelo organizador (vaga devolvida; colaborador precisa regularizar)
+ * - "aguardando_pagamento": sem comprovante ainda e existem vagas livres (> 0)
+ * - "fila_de_espera": sem confirmação e vagas livres === 0
+ * - "sem_acompanhante": colaborador não vai ou não informou acompanhante
  *
  * @param {object} colleague
  * @param {object} metrics
@@ -103,13 +116,16 @@ export function getCompanionStatus(colleague, metrics) {
   if (colleague.companionPaid) {
     return COMPANION_STATUS.PAID;
   }
+  if (colleague.companionCancelled) {
+    return COMPANION_STATUS.CANCELLED;
+  }
   return metrics.vagasLivresAcompanhantes > 0
     ? COMPANION_STATUS.AWAITING_PAYMENT
     : COMPANION_STATUS.WAITLIST;
 }
 
 /**
- * Localiza um colega estritamente pelo e-mail institucional cadastrado na lista dos 28 colegas.
+ * Localiza um colaborador estritamente pelo e-mail institucional cadastrado na lista dos 28.
  * @param {object} state
  * @param {string} email
  * @returns {object|null}
@@ -121,65 +137,91 @@ export function findColleagueByEmail(state, email) {
 }
 
 /**
- * Atualiza a resposta de presença e acompanhante de um colega, aplicando rigorosamente:
- * - Validação de presença ('vou' | 'nao_vou')
- * - Trava de capacidade máxima de 35 vagas (impede reativação de 'nao_vou' -> 'vou' se lotação já estiver em 35)
- * - Máximo 1 acompanhante por colega (0 ou 1)
- * - Nome completo obrigatório e comprovante obrigatório quando acompanhante = 1
+ * Atualiza a resposta de presença e acompanhante de um colaborador:
+ * - Impede edições do colaborador após "Finalizar" (somente o organizador pode alterar).
+ * - Ao subir o comprovante de pagamento com vaga disponível, confirma e bloqueia imediatamente a vaga do acompanhante.
+ * - Uma vez bloqueada a vaga do acompanhante, o colaborador não pode removê-la/cancelá-la sozinho (somente o organizador).
+ * - Respeita estritamente a trava máxima de 35 vagas.
  *
  * @param {object} state
  * @param {number} colleagueId
  * @param {object} payload
- * @param {'vou'|'nao_vou'|'sem_resposta'} payload.attendance
- * @param {boolean} payload.hasCompanion
- * @param {string} payload.companionName
- * @param {object|null} payload.receipt
- * @param {boolean} [options.allowOrganizerBypassReceipt=false]
- * @returns {{ ok: boolean, state?: object, error?: string, companionStatus?: string }}
+ * @param {object} [options]
  */
 export function updateColleagueRsvp(
   state,
   colleagueId,
   payload,
-  options = { allowOrganizerBypassReceipt: false }
+  options = {}
 ) {
+  const {
+    allowOrganizerBypassReceipt = false,
+    isOrganizer = false,
+    autoSave = false,
+  } = options;
+
   const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
   if (idx === -1) {
     return { ok: false, error: 'Colaborador não encontrado na lista oficial dos 28 participantes.' };
   }
 
   const current = state.colleagues[idx];
-  const nextAttendance = payload.attendance;
 
+  // Trava pós-finalização para o colaborador
+  if (current.finalized && !isOrganizer) {
+    return {
+      ok: false,
+      error:
+        'Sua resposta já foi finalizada e não pode mais ser editada. Caso queira alterar algo, entre em contato com a organização.',
+    };
+  }
+
+  const nextAttendance = payload.attendance;
   if (![ATTENDANCE.YES, ATTENDANCE.NO, ATTENDANCE.UNANSWERED].includes(nextAttendance)) {
     return { ok: false, error: 'Opção de presença inválida.' };
   }
 
+  // Se o acompanhante já teve a vaga confirmada/bloqueada, apenas o organizador pode cancelar
+  if (current.hasCompanion && current.companionPaid && !isOrganizer) {
+    const triesToCancelAttendance = nextAttendance !== ATTENDANCE.YES;
+    const triesToRemoveCompanion = payload.hasCompanion === false;
+    const triesToRemoveReceipt = payload.receipt === null;
+    if (triesToCancelAttendance || triesToRemoveCompanion || triesToRemoveReceipt) {
+      return {
+        ok: false,
+        error:
+          'A vaga do acompanhante já está confirmada e bloqueada. Apenas a organização pode cancelar ou alterar essa vaga.',
+      };
+    }
+  }
+
   const metricsBefore = computeDashboardMetrics(state.colleagues);
 
-  // Se o colaborador estava em "Não vou" (vaga já liberada) e tenta ocupar vaga novamente ("Vou" ou "Sem resposta"),
-  // verifica se a soma não ultrapassará 35 vagas.
+  // Impede reativação de "Não vou" -> "Vou" se a lotação de 35 vagas já estiver cheia
   const wasOccupyingSpot = current.attendance !== ATTENDANCE.NO;
   const willOccupySpot = nextAttendance !== ATTENDANCE.NO;
   if (!wasOccupyingSpot && willOccupySpot && metricsBefore.ocupacaoEfetivaEReservada >= MAX_CAPACITY) {
     return {
       ok: false,
       error:
-        'Capacidade máxima de 35 vagas já atingida (a vaga liberada anteriormente foi preenchida por acompanhante pago). Procure o organizador.',
+        'Capacidade máxima de 35 vagas já atingida (a vaga liberada anteriormente foi preenchida por acompanhante). Procure a organização.',
     };
   }
 
   let hasCompanion = false;
   let companionName = '';
   let companionPaid = false;
+  let companionCancelled = false;
+  let companionCancelReason = '';
   let companionRequestedAt = null;
   let receipt = null;
+  let justConfirmedCompanion = false;
 
   if (nextAttendance === ATTENDANCE.YES) {
     hasCompanion = Boolean(payload.hasCompanion);
     if (hasCompanion) {
-      companionName = String(payload.companionName || '').trim();
-      if (companionName.length < 3) {
+      companionName = String(payload.companionName ?? current.companionName ?? '').trim();
+      if (!autoSave && companionName.length < 3) {
         return {
           ok: false,
           error: 'Informe o nome completo do acompanhante (mínimo de 3 caracteres).',
@@ -187,16 +229,43 @@ export function updateColleagueRsvp(
       }
 
       receipt = payload.receipt !== undefined ? payload.receipt : current.receipt;
-      if (!receipt && !options.allowOrganizerBypassReceipt) {
+      if (!autoSave && !receipt && !allowOrganizerBypassReceipt) {
         return {
           ok: false,
-          error: 'É obrigatório anexar o comprovante de pagamento Pix (imagem ou PDF) para registrar acompanhante.',
+          error: 'É obrigatório anexar o comprovante de pagamento Pix (imagem ou PDF) para confirmar o acompanhante.',
         };
       }
 
-      // Mantém status de pagamento já confirmado caso o colaborador apenas edite dados
-      companionPaid = Boolean(current.hasCompanion && current.companionPaid);
+      const isNewReceiptUploaded = Boolean(
+        payload.receipt &&
+          (!current.receipt ||
+            payload.receipt.uploadedAt !== current.receipt.uploadedAt ||
+            payload.receipt.name !== current.receipt.name)
+      );
+
       companionRequestedAt = current.companionRequestedAt || new Date().toISOString();
+
+      if (current.hasCompanion && current.companionPaid) {
+        // Mantém vaga bloqueada
+        companionPaid = true;
+      } else if (receipt && (isNewReceiptUploaded || !current.companionCancelled)) {
+        // REGRA PRINCIPAL: subiu comprovante -> confirma e bloqueia a vaga imediatamente se houver vaga livre!
+        if (metricsBefore.vagasLivresAcompanhantes > 0) {
+          companionPaid = true;
+          companionCancelled = false;
+          companionCancelReason = '';
+          justConfirmedCompanion = true;
+        } else {
+          // Sem vaga livre no momento -> entra na Fila de Espera (trava de 35 vagas mantida)
+          companionPaid = false;
+          companionCancelled = false;
+          companionCancelReason = '';
+        }
+      } else {
+        companionPaid = false;
+        companionCancelled = Boolean(current.companionCancelled);
+        companionCancelReason = current.companionCancelReason || '';
+      }
     }
   }
 
@@ -207,8 +276,17 @@ export function updateColleagueRsvp(
     hasCompanion,
     companionName,
     companionPaid,
+    companionCancelled,
+    companionCancelReason,
     companionRequestedAt,
     receipt,
+    finalized: isOrganizer && payload.finalized !== undefined ? Boolean(payload.finalized) : current.finalized,
+    finalizedAt:
+      isOrganizer && payload.finalized === false
+        ? null
+        : isOrganizer && payload.finalized === true
+          ? current.finalizedAt || now
+          : current.finalizedAt,
     updatedAt: now,
   };
 
@@ -222,31 +300,158 @@ export function updateColleagueRsvp(
     };
   }
 
-  const nextState = {
-    ...state,
-    updatedAt: now,
-    colleagues: nextColleagues,
-  };
-
   return {
     ok: true,
-    state: nextState,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
+    },
     colleague: updatedColleague,
     metrics: nextMetrics,
     companionStatus: getCompanionStatus(updatedColleague, nextMetrics),
+    justConfirmedCompanion,
   };
 }
 
 /**
- * Alterna ou define o status de pagamento de um acompanhante (Modo Organizador).
- * Bloqueia estritamente a confirmação de pagamento ("Pago") quando não há vaga livre disponível.
+ * Finaliza a resposta do colaborador, travando edições futuras pelo próprio colaborador.
+ * Valida presença escolhida e, se houver acompanhante, nome completo + comprovante anexado.
+ *
+ * @param {object} state
+ * @param {number} colleagueId
+ */
+export function finalizeColleagueRsvp(state, colleagueId) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const current = state.colleagues[idx];
+  if (current.finalized) {
+    return {
+      ok: true,
+      alreadyFinalized: true,
+      state,
+      colleague: current,
+      metrics: computeDashboardMetrics(state.colleagues),
+      companionStatus: getCompanionStatus(current, computeDashboardMetrics(state.colleagues)),
+    };
+  }
+
+  if (current.attendance !== ATTENDANCE.YES && current.attendance !== ATTENDANCE.NO) {
+    return {
+      ok: false,
+      error: 'Selecione primeiro se você vai ("Sim, eu vou!") ou se não vai ("Não vou") antes de finalizar.',
+    };
+  }
+
+  if (current.attendance === ATTENDANCE.YES && current.hasCompanion) {
+    if (String(current.companionName || '').trim().length < 3) {
+      return {
+        ok: false,
+        error: 'Informe o nome completo do acompanhante (mínimo de 3 caracteres) antes de finalizar.',
+      };
+    }
+    if (!current.receipt) {
+      return {
+        ok: false,
+        error: 'Anexe o comprovante de pagamento Pix (imagem ou PDF) do acompanhante antes de finalizar.',
+      };
+    }
+  }
+
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+  let companionPaid = Boolean(current.hasCompanion && current.companionPaid);
+  let justConfirmedCompanion = false;
+
+  if (
+    current.attendance === ATTENDANCE.YES &&
+    current.hasCompanion &&
+    current.receipt &&
+    !companionPaid &&
+    !current.companionCancelled &&
+    metricsBefore.vagasLivresAcompanhantes > 0
+  ) {
+    companionPaid = true;
+    justConfirmedCompanion = true;
+  }
+
+  const now = new Date().toISOString();
+  const updatedColleague = {
+    ...current,
+    companionPaid,
+    finalized: true,
+    finalizedAt: now,
+    updatedAt: now,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return {
+      ok: false,
+      error: 'Operação bloqueada: excede a capacidade máxima de 35 vagas.',
+    };
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
+    },
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    companionStatus: getCompanionStatus(updatedColleague, nextMetrics),
+    justConfirmedCompanion,
+  };
+}
+
+/**
+ * Permite ao organizador reabrir ou travar a edição de um colaborador.
+ */
+export function setColleagueFinalizedStatus(state, colleagueId, finalized) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  const now = new Date().toISOString();
+  const target = Boolean(finalized);
+  const nextColleagues = state.colleagues.map((c, i) =>
+    i === idx
+      ? {
+          ...c,
+          finalized: target,
+          finalizedAt: target ? c.finalizedAt || now : null,
+          updatedAt: now,
+        }
+      : c
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
+    },
+    metrics: computeDashboardMetrics(nextColleagues),
+  };
+}
+
+/**
+ * Confirma ou cancela a vaga de um acompanhante (Modo Organizador).
+ * - Confirmar ("Pago"): bloqueia 1 vaga (respeitando o limite rigoroso de 35 vagas).
+ * - Cancelar: libera +1 vaga imediatamente e registra o motivo para o colaborador regularizar.
  *
  * @param {object} state
  * @param {number} colleagueId
  * @param {boolean} markAsPaid
- * @returns {{ ok: boolean, state?: object, error?: string, metrics?: object }}
+ * @param {string} [cancelReason='']
  */
-export function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
+export function setCompanionPaymentStatus(state, colleagueId, markAsPaid, cancelReason = '') {
   const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
   if (idx === -1) {
     return { ok: false, error: 'Colaborador não encontrado.' };
@@ -261,27 +466,32 @@ export function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
   }
 
   const targetPaid = Boolean(markAsPaid);
-  if (current.companionPaid === targetPaid) {
-    return { ok: true, state, metrics: computeDashboardMetrics(state.colleagues) };
+  if (current.companionPaid === targetPaid && (!targetPaid ? current.companionCancelled : true)) {
+    return { ok: true, state, colleague: current, metrics: computeDashboardMetrics(state.colleagues) };
   }
 
   const metricsBefore = computeDashboardMetrics(state.colleagues);
 
-  // Trava rigorosa de capacidade máxima ao efetivar vaga de acompanhante
-  if (targetPaid && metricsBefore.vagasLivresAcompanhantes <= 0) {
+  if (targetPaid && !current.companionPaid && metricsBefore.vagasLivresAcompanhantes <= 0) {
     return {
       ok: false,
       error:
-        'Confirmação bloqueada: não há vaga livre disponível no momento (35/35 vagas ocupadas ou reservadas). Aguarde uma desistência ou estorne outro pagamento.',
+        'Confirmação bloqueada: não há vaga livre disponível no momento (35/35 vagas ocupadas ou reservadas). Aguarde uma desistência ou cancele outra vaga.',
     };
   }
 
   const now = new Date().toISOString();
-  const nextColleagues = state.colleagues.map((c, i) =>
-    i === idx ? { ...c, companionPaid: targetPaid, updatedAt: now } : c
-  );
+  const updatedColleague = {
+    ...current,
+    companionPaid: targetPaid,
+    companionCancelled: !targetPaid,
+    companionCancelReason: targetPaid ? '' : String(cancelReason || '').trim(),
+    updatedAt: now,
+  };
 
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
   const nextMetrics = computeDashboardMetrics(nextColleagues);
+
   if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
     return {
       ok: false,
@@ -296,16 +506,83 @@ export function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
       updatedAt: now,
       colleagues: nextColleagues,
     },
+    colleague: updatedColleague,
     metrics: nextMetrics,
+  };
+}
+
+/**
+ * Monta assunto, corpo e link mailto: padronizados para notificações de confirmação e cancelamento de vaga.
+ *
+ * @param {'confirmation'|'cancellation'} type
+ * @param {object} colleague
+ * @param {object} config
+ * @param {{ reason?: string }} [extra]
+ */
+export function buildNotificationEmailData(type, colleague, config, extra = {}) {
+  const eventTitle = config?.eventTitle || DEFAULT_CONFIG.eventTitle;
+  const eventDate = config?.eventDate || DEFAULT_CONFIG.eventDate;
+  const eventLocation = config?.eventLocation || DEFAULT_CONFIG.eventLocation;
+  const contact = config?.organizerContact || DEFAULT_CONFIG.organizerContact;
+  const companionText = colleague.hasCompanion
+    ? `Acompanhante: ${colleague.companionName || '(não informado)'} (R$ 45,00 · TxID ${colleague.txId})`
+    : 'Acompanhante: Nenhum';
+
+  let subject = '';
+  let body = '';
+
+  if (type === 'cancellation') {
+    const reason = String(extra.reason || colleague.companionCancelReason || '').trim();
+    subject = `Atenção: Vaga de acompanhante cancelada — ${eventTitle} (${colleague.txId})`;
+    body = [
+      `Olá, ${colleague.name}!`,
+      '',
+      `Informamos que a vaga do seu acompanhante (${colleague.companionName || 'Acompanhante'}) na ${eventTitle} foi CANCELADA pela organização e retornou para a disponibilidade geral.`,
+      reason ? `Motivo informado: ${reason}` : 'Motivo: pendência na validação do comprovante de pagamento Pix.',
+      '',
+      `Identificador Pix (TxID): ${colleague.txId}`,
+      '',
+      `Por favor, entre em contato com ${contact} o quanto antes para verificar o ocorrido e regularizar sua situação.`,
+    ].join('\n');
+  } else {
+    subject = `Vaga confirmada — ${eventTitle} (${colleague.txId})`;
+    const statusLine = colleague.hasCompanion
+      ? colleague.companionPaid
+        ? 'Sua vaga e a vaga do seu acompanhante estão CONFIRMADAS e reservadas!'
+        : 'Sua presença está confirmada e o seu acompanhante está registrado na Fila de Espera.'
+      : colleague.attendance === ATTENDANCE.NO
+        ? 'Registramos que você não poderá comparecer nesta edição.'
+        : 'Sua presença (isenta) está CONFIRMADA!';
+
+    body = [
+      `Olá, ${colleague.name}!`,
+      '',
+      statusLine,
+      '',
+      `Evento: ${eventTitle}`,
+      `Data/Horário: ${eventDate}`,
+      `Local: ${eventLocation}`,
+      companionText,
+      '',
+      `Caso precise alterar qualquer informação após a finalização, entre em contato com ${contact}.`,
+    ].join('\n');
+  }
+
+  const mailtoUrl = `mailto:${encodeURIComponent(colleague.email)}?subject=${encodeURIComponent(
+    subject
+  )}&body=${encodeURIComponent(body)}`;
+
+  return {
+    to: colleague.email,
+    subject,
+    body,
+    mailtoUrl,
   };
 }
 
 /**
  * Atualiza nomes e e-mails institucionais da lista dos 28 colaboradores (Modo Organizador).
  * Valida unicidade de e-mails e mantém rigorosamente 28 registros com TxID FESTA01..FESTA28.
- *
- * @param {object} state
- * @param {Array<{ id: number, name: string, email: string }>} updates
  */
 export function updateColleaguesDirectory(state, updates) {
   if (!Array.isArray(updates) || updates.length !== COLLEAGUE_COUNT) {
@@ -357,9 +634,6 @@ export function updateColleaguesDirectory(state, updates) {
 /**
  * Valida e sanitiza um objeto de estado importado via JSON,
  * garantindo integridade dos 28 colaboradores e a trava de capacidade máxima de 35 vagas.
- *
- * @param {unknown} rawData
- * @returns {{ ok: boolean, state?: object, error?: string }}
  */
 export function validateAndNormalizeImportedState(rawData) {
   if (!rawData || typeof rawData !== 'object') {
@@ -398,6 +672,7 @@ export function validateAndNormalizeImportedState(rawData) {
     const hasCompanion = attendance === ATTENDANCE.YES && Boolean(item.hasCompanion);
     const companionName = hasCompanion ? String(item.companionName || '').trim() : '';
     const companionPaid = hasCompanion && Boolean(item.companionPaid);
+    const companionCancelled = hasCompanion && !companionPaid && Boolean(item.companionCancelled);
 
     normalizedColleagues.push({
       id: i + 1,
@@ -408,6 +683,8 @@ export function validateAndNormalizeImportedState(rawData) {
       hasCompanion,
       companionName,
       companionPaid,
+      companionCancelled,
+      companionCancelReason: companionCancelled ? String(item.companionCancelReason || '').trim() : '',
       companionRequestedAt: hasCompanion ? item.companionRequestedAt || null : null,
       receipt:
         hasCompanion && item.receipt && typeof item.receipt === 'object'
@@ -420,6 +697,8 @@ export function validateAndNormalizeImportedState(rawData) {
               uploadedAt: item.receipt.uploadedAt || null,
             }
           : null,
+      finalized: Boolean(item.finalized),
+      finalizedAt: item.finalized ? item.finalizedAt || null : null,
       updatedAt: item.updatedAt || null,
     });
   }
@@ -439,6 +718,7 @@ export function validateAndNormalizeImportedState(rawData) {
     eventSubtitle: String(rawCfg.eventSubtitle || DEFAULT_CONFIG.eventSubtitle).trim(),
     eventDate: String(rawCfg.eventDate || DEFAULT_CONFIG.eventDate).trim(),
     eventLocation: String(rawCfg.eventLocation || DEFAULT_CONFIG.eventLocation).trim(),
+    organizerContact: String(rawCfg.organizerContact || DEFAULT_CONFIG.organizerContact).trim(),
     organizerPin: String(rawCfg.organizerPin || DEFAULT_CONFIG.organizerPin).trim() || DEFAULT_CONFIG.organizerPin,
     pixKey: String(rawCfg.pixKey ?? DEFAULT_CONFIG.pixKey).trim(),
     pixReceiverName: String(rawCfg.pixReceiverName || DEFAULT_CONFIG.pixReceiverName).trim(),
@@ -450,7 +730,7 @@ export function validateAndNormalizeImportedState(rawData) {
   return {
     ok: true,
     state: {
-      version: 1,
+      version: 2,
       updatedAt: rawData.updatedAt || new Date().toISOString(),
       config: normalizedConfig,
       colleagues: normalizedColleagues,

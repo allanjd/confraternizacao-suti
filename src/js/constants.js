@@ -70,8 +70,8 @@ export const DEFAULT_COLLEAGUES_SEED = [
 export const DEFAULT_CONFIG = Object.freeze({
   eventTitle: 'Confraternização da Equipe SUTI',
   eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
-  eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
-  eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+  eventDate: 'Quinta-feira, 17/12',
+  eventLocation: 'Gourmet 02 · Residencial Parque Pantanal 3, Jd. Aclimação, Cuiabá',
   organizerContact: 'Organização da Equipe SUTI',
   organizerPin: DEFAULT_ORGANIZER_PIN,
   pixKey: 'confraternizacao.suti@exemplo.gov.br',

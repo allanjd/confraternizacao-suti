@@ -89,8 +89,8 @@ function ensureSheets_() {
     var defaults = [
       ['eventTitle', 'Confraternização da Equipe SUTI'],
       ['eventSubtitle', 'Lista oficial de presença e controle dinâmico de vagas'],
-      ['eventDate', 'Sexta-feira, 18 de Dezembro · 19h00'],
-      ['eventLocation', 'Espaço de Eventos · Cuiabá - MT'],
+      ['eventDate', 'Quinta-feira, 17/12'],
+      ['eventLocation', 'Gourmet 02 · Residencial Parque Pantanal 3, Jd. Aclimação, Cuiabá'],
       ['organizerContact', 'Organização da Equipe SUTI'],
       ['organizerPin', '1234'],
       ['pixKey', 'confraternizacao.suti@exemplo.gov.br'],
@@ -158,8 +158,8 @@ function readStateFromSpreadsheet_() {
   var config = {
     eventTitle: 'Confraternização da Equipe SUTI',
     eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
-    eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
-    eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+    eventDate: 'Quinta-feira, 17/12',
+    eventLocation: 'Gourmet 02 · Residencial Parque Pantanal 3, Jd. Aclimação, Cuiabá',
     organizerContact: 'Organização da Equipe SUTI',
     organizerPin: '1234',
     pixKey: '',

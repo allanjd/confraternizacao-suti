@@ -4,8 +4,11 @@
  * 2) Google Apps Script Web App (Google Sheets + Drive + MailApp OTP) quando configurado pelo organizador.
  */
 
-import { SESSION_STORAGE_KEY, STORAGE_KEY, createInitialState } from './constants.js';
+import { DEFAULT_CONFIG, SESSION_STORAGE_KEY, STORAGE_KEY, createInitialState } from './constants.js';
 import { validateAndNormalizeImportedState } from './business.js';
+
+const LEGACY_PLACEHOLDER_DATE = 'Sexta-feira, 18 de Dezembro · 19h00';
+const LEGACY_PLACEHOLDER_LOCATION = 'Espaço de Eventos · Cuiabá - MT';
 
 /**
  * Carrega o estado salvo no localStorage ou cria o estado inicial limpo.
@@ -17,7 +20,22 @@ export function loadLocalState() {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const validated = validateAndNormalizeImportedState(parsed);
-    if (validated.ok) return validated.state;
+    if (validated.ok) {
+      const state = validated.state;
+      let migrated = false;
+      if (state.config.eventDate === LEGACY_PLACEHOLDER_DATE) {
+        state.config.eventDate = DEFAULT_CONFIG.eventDate;
+        migrated = true;
+      }
+      if (state.config.eventLocation === LEGACY_PLACEHOLDER_LOCATION) {
+        state.config.eventLocation = DEFAULT_CONFIG.eventLocation;
+        migrated = true;
+      }
+      if (migrated) {
+        saveLocalState(state);
+      }
+      return state;
+    }
   } catch (err) {
     console.warn('Falha ao ler localStorage, restaurando estado inicial:', err);
   }

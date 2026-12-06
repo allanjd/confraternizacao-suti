@@ -1982,14 +1982,14 @@ textarea {
               <line x1="8" y1="2" x2="8" y2="6"/>
               <line x1="3" y1="10" x2="21" y2="10"/>
             </svg>
-            <span id="hero-date">Sexta-feira, 18 de Dezembro · 19h00</span>
+            <span id="hero-date">Quinta-feira, 17/12</span>
           </span>
           <span class="meta-item">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
               <circle cx="12" cy="10" r="3"/>
             </svg>
-            <span id="hero-location">Espaço de Eventos · Cuiabá - MT</span>
+            <span id="hero-location">Gourmet 02 · Residencial Parque Pantanal 3, Jd. Aclimação, Cuiabá</span>
           </span>
         </div>
       </div>
@@ -2928,8 +2928,8 @@ const DEFAULT_COLLEAGUES_SEED = [
 const DEFAULT_CONFIG = Object.freeze({
   eventTitle: 'Confraternização da Equipe SUTI',
   eventSubtitle: 'Lista oficial de presença e controle dinâmico de vagas',
-  eventDate: 'Sexta-feira, 18 de Dezembro · 19h00',
-  eventLocation: 'Espaço de Eventos · Cuiabá - MT',
+  eventDate: 'Quinta-feira, 17/12',
+  eventLocation: 'Gourmet 02 · Residencial Parque Pantanal 3, Jd. Aclimação, Cuiabá',
   organizerContact: 'Organização da Equipe SUTI',
   organizerPin: DEFAULT_ORGANIZER_PIN,
   pixKey: 'confraternizacao.suti@exemplo.gov.br',
@@ -4529,6 +4529,9 @@ function parseBulkColleaguesText(rawText) {
 
 
 
+const LEGACY_PLACEHOLDER_DATE = 'Sexta-feira, 18 de Dezembro · 19h00';
+const LEGACY_PLACEHOLDER_LOCATION = 'Espaço de Eventos · Cuiabá - MT';
+
 /**
  * Carrega o estado salvo no localStorage ou cria o estado inicial limpo.
  * @returns {object}
@@ -4539,7 +4542,22 @@ function loadLocalState() {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const validated = validateAndNormalizeImportedState(parsed);
-    if (validated.ok) return validated.state;
+    if (validated.ok) {
+      const state = validated.state;
+      let migrated = false;
+      if (state.config.eventDate === LEGACY_PLACEHOLDER_DATE) {
+        state.config.eventDate = DEFAULT_CONFIG.eventDate;
+        migrated = true;
+      }
+      if (state.config.eventLocation === LEGACY_PLACEHOLDER_LOCATION) {
+        state.config.eventLocation = DEFAULT_CONFIG.eventLocation;
+        migrated = true;
+      }
+      if (migrated) {
+        saveLocalState(state);
+      }
+      return state;
+    }
   } catch (err) {
     console.warn('Falha ao ler localStorage, restaurando estado inicial:', err);
   }

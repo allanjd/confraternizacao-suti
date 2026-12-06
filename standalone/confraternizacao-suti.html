@@ -1317,6 +1317,34 @@ textarea {
   place-items: center;
 }
 
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-field input {
+  padding-right: 78px;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: var(--blue-50);
+  color: var(--blue-700);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.password-toggle-btn:hover {
+  background: var(--blue-100);
+}
+
 .organizer-toolbar {
   display: flex;
   align-items: center;
@@ -2291,15 +2319,25 @@ textarea {
 
           <form id="organizer-pin-form" class="form-stack" novalidate>
             <div class="form-group">
-              <label for="organizer-pin-input">PIN do Organizador</label>
-              <input
-                type="password"
-                id="organizer-pin-input"
-                inputmode="numeric"
-                placeholder="Digite o PIN (padrão: 1234)"
-                autocomplete="current-password"
-                required
-              />
+              <label for="organizer-pin-input">PIN ou Senha do Organizador</label>
+              <div class="password-field">
+                <input
+                  type="password"
+                  id="organizer-pin-input"
+                  placeholder="Digite o PIN ou senha (padrão: 1234)"
+                  autocomplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  id="btn-toggle-pin-visibility"
+                  aria-label="Mostrar senha"
+                  aria-pressed="false"
+                >
+                  Mostrar
+                </button>
+              </div>
             </div>
             <div class="alert alert-danger is-hidden" id="organizer-pin-error" role="alert"></div>
             <button type="submit" class="btn btn-primary btn-lg" id="btn-unlock-organizer">
@@ -2492,8 +2530,8 @@ textarea {
               </div>
 
               <div class="form-group">
-                <label for="cfg-organizer-pin">Novo PIN do Organizador (4 a 12 dígitos)</label>
-                <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="12" placeholder="Padrão: 1234" />
+                <label for="cfg-organizer-pin">Novo PIN ou Senha do Organizador (4 a 20 caracteres)</label>
+                <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="20" placeholder="Padrão: 1234" />
               </div>
 
               <button type="submit" class="btn btn-primary" id="btn-save-event-settings">
@@ -5540,17 +5578,32 @@ function bindEvents() {
     renderDraftReceiptUI();
   });
 
-  // Desbloqueio PIN do Organizador
+  // Desbloqueio PIN / Senha do Organizador
+  $('btn-toggle-pin-visibility').addEventListener('click', () => {
+    const input = $('organizer-pin-input');
+    const btn = $('btn-toggle-pin-visibility');
+    const willShow = input.type === 'password';
+    input.type = willShow ? 'text' : 'password';
+    btn.textContent = willShow ? 'Ocultar' : 'Mostrar';
+    btn.setAttribute('aria-pressed', String(willShow));
+    btn.setAttribute('aria-label', willShow ? 'Ocultar senha' : 'Mostrar senha');
+    input.focus();
+  });
+
   $('organizer-pin-form').addEventListener('submit', (e) => {
     e.preventDefault();
     setAlert($('organizer-pin-error'), '');
     const entered = $('organizer-pin-input').value.trim();
     if (entered !== appState.config.organizerPin) {
-      setAlert($('organizer-pin-error'), 'PIN incorreto. Tente novamente (padrão inicial: 1234).');
+      setAlert($('organizer-pin-error'), 'PIN ou senha incorretos. Tente novamente (padrão inicial: 1234).');
       return;
     }
     organizerUnlocked = true;
-    $('organizer-pin-input').value = '';
+    const pinInput = $('organizer-pin-input');
+    pinInput.value = '';
+    pinInput.type = 'password';
+    $('btn-toggle-pin-visibility').textContent = 'Mostrar';
+    $('btn-toggle-pin-visibility').setAttribute('aria-pressed', 'false');
     renderDashboard();
     renderOrganizerView();
     showToast('Modo Organizador desbloqueado!', 'success');

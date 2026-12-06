@@ -1298,6 +1298,34 @@ textarea {
   place-items: center;
 }
 
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-field input {
+  padding-right: 78px;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: var(--blue-50);
+  color: var(--blue-700);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.password-toggle-btn:hover {
+  background: var(--blue-100);
+}
+
 .organizer-toolbar {
   display: flex;
   align-items: center;

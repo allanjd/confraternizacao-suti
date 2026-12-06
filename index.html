@@ -490,15 +490,25 @@
 
           <form id="organizer-pin-form" class="form-stack" novalidate>
             <div class="form-group">
-              <label for="organizer-pin-input">PIN do Organizador</label>
-              <input
-                type="password"
-                id="organizer-pin-input"
-                inputmode="numeric"
-                placeholder="Digite o PIN (padrão: 1234)"
-                autocomplete="current-password"
-                required
-              />
+              <label for="organizer-pin-input">PIN ou Senha do Organizador</label>
+              <div class="password-field">
+                <input
+                  type="password"
+                  id="organizer-pin-input"
+                  placeholder="Digite o PIN ou senha (padrão: 1234)"
+                  autocomplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  id="btn-toggle-pin-visibility"
+                  aria-label="Mostrar senha"
+                  aria-pressed="false"
+                >
+                  Mostrar
+                </button>
+              </div>
             </div>
             <div class="alert alert-danger is-hidden" id="organizer-pin-error" role="alert"></div>
             <button type="submit" class="btn btn-primary btn-lg" id="btn-unlock-organizer">
@@ -691,8 +701,8 @@
               </div>
 
               <div class="form-group">
-                <label for="cfg-organizer-pin">Novo PIN do Organizador (4 a 12 dígitos)</label>
-                <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="12" placeholder="Padrão: 1234" />
+                <label for="cfg-organizer-pin">Novo PIN ou Senha do Organizador (4 a 20 caracteres)</label>
+                <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="20" placeholder="Padrão: 1234" />
               </div>
 
               <button type="submit" class="btn btn-primary" id="btn-save-event-settings">

@@ -1400,17 +1400,32 @@ function bindEvents() {
     renderDraftReceiptUI();
   });
 
-  // Desbloqueio PIN do Organizador
+  // Desbloqueio PIN / Senha do Organizador
+  $('btn-toggle-pin-visibility').addEventListener('click', () => {
+    const input = $('organizer-pin-input');
+    const btn = $('btn-toggle-pin-visibility');
+    const willShow = input.type === 'password';
+    input.type = willShow ? 'text' : 'password';
+    btn.textContent = willShow ? 'Ocultar' : 'Mostrar';
+    btn.setAttribute('aria-pressed', String(willShow));
+    btn.setAttribute('aria-label', willShow ? 'Ocultar senha' : 'Mostrar senha');
+    input.focus();
+  });
+
   $('organizer-pin-form').addEventListener('submit', (e) => {
     e.preventDefault();
     setAlert($('organizer-pin-error'), '');
     const entered = $('organizer-pin-input').value.trim();
     if (entered !== appState.config.organizerPin) {
-      setAlert($('organizer-pin-error'), 'PIN incorreto. Tente novamente (padrão inicial: 1234).');
+      setAlert($('organizer-pin-error'), 'PIN ou senha incorretos. Tente novamente (padrão inicial: 1234).');
       return;
     }
     organizerUnlocked = true;
-    $('organizer-pin-input').value = '';
+    const pinInput = $('organizer-pin-input');
+    pinInput.value = '';
+    pinInput.type = 'password';
+    $('btn-toggle-pin-visibility').textContent = 'Mostrar';
+    $('btn-toggle-pin-visibility').setAttribute('aria-pressed', 'false');
     renderDashboard();
     renderOrganizerView();
     showToast('Modo Organizador desbloqueado!', 'success');

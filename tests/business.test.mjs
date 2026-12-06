@@ -37,6 +37,7 @@ test('Estado inicial reserva 28 vagas para colegas e deixa exatamente 7 vagas li
   const metrics = computeDashboardMetrics(state.colleagues);
   assert.equal(metrics.capacidadeTotal, MAX_CAPACITY);
   assert.equal(metrics.colegasConfirmados, 0);
+  assert.equal(metrics.pessoasConfirmadas, 0);
   assert.equal(metrics.desistencias, 0);
   assert.equal(metrics.semResposta, 28);
   assert.equal(metrics.acompanhantesPagos, 0);

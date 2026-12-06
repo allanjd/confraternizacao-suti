@@ -384,6 +384,19 @@ code {
   gap: 12px;
 }
 
+.kpi-grid-public {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.kpi-grid-public .kpi-card {
+  padding: 18px 20px;
+}
+
+.kpi-grid-public .kpi-value {
+  font-size: 2.1rem;
+}
+
 .kpi-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -1754,6 +1767,12 @@ textarea {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .kpi-grid-public {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi-grid-public .kpi-card:last-child {
+    grid-column: 1 / -1;
+  }
   .attendance-options,
   .companion-count-options,
   .pix-content-grid,
@@ -1825,7 +1844,7 @@ textarea {
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
             <circle cx="12" cy="7" r="4"/>
           </svg>
-          <span>Área do Colega</span>
+          <span>Área do Colaborador</span>
         </button>
         <button type="button" class="nav-tab" id="nav-tab-organizer" data-view="organizer" aria-pressed="false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -1870,16 +1889,38 @@ textarea {
       </div>
 
       <div class="event-rules-chip">
-        <div class="rule-line"><strong>35 vagas</strong> no total</div>
-        <div class="rule-line"><strong>28 colegas SUTI</strong> prioritários e isentos</div>
+        <div class="rule-line"><strong>Colaboradores SUTI</strong> isentos</div>
         <div class="rule-line"><strong>R$ 45,00</strong> por acompanhante (máx. 1)</div>
       </div>
     </section>
 
-    <!-- Painel de Resumo (Dashboard) em Tempo Real -->
-    <section class="dashboard-section" aria-label="Painel de resumo de vagas em tempo real">
+    <!-- Painel Simplificado (Visão do Colaborador: apenas 3 indicadores essenciais) -->
+    <section class="dashboard-section" id="dashboard-public" aria-label="Resumo rápido de vagas">
+      <div class="kpi-grid kpi-grid-public">
+        <article class="kpi-card kpi-green" id="kpi-public-confirmed">
+          <span class="kpi-label">Pessoas Confirmadas</span>
+          <strong class="kpi-value" id="metric-pessoas-confirmadas">0</strong>
+          <span class="kpi-foot">Presenças confirmadas</span>
+        </article>
+
+        <article class="kpi-card kpi-yellow" id="kpi-public-pending">
+          <span class="kpi-label">Faltam Responder</span>
+          <strong class="kpi-value" id="metric-faltam-responder">28</strong>
+          <span class="kpi-foot">Colaboradores pendentes</span>
+        </article>
+
+        <article class="kpi-card kpi-highlight is-available" id="kpi-public-free">
+          <span class="kpi-label">Vagas Livres p/ Acompanhantes</span>
+          <strong class="kpi-value" id="metric-vagas-livres-publico">7</strong>
+          <span class="kpi-foot" id="metric-vagas-livres-publico-foot">Disponíveis agora</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- Painel Completo (Visão Exclusiva do Modo Organizador Desbloqueado) -->
+    <section class="dashboard-section is-hidden" id="dashboard-organizer" aria-label="Painel gerencial de vagas em tempo real">
       <div class="section-heading-row">
-        <h2>Painel de Vagas em Tempo Real</h2>
+        <h2>Painel Gerencial de Vagas</h2>
         <span class="capacity-pill" id="capacity-status-pill">Vagas disponíveis</span>
       </div>
 
@@ -1891,7 +1932,7 @@ textarea {
         </article>
 
         <article class="kpi-card kpi-green" id="kpi-card-confirmed">
-          <span class="kpi-label">Colegas Confirmados</span>
+          <span class="kpi-label">Colaboradores Confirmados</span>
           <strong class="kpi-value" id="metric-colegas-confirmados">0</strong>
           <span class="kpi-foot">Responderam &ldquo;Vou&rdquo; (isentos)</span>
         </article>
@@ -1934,7 +1975,7 @@ textarea {
           <div class="bar-seg seg-free" id="bar-seg-free" style="width: 20%"></div>
         </div>
         <div class="occupancy-legend">
-          <span class="legend-item"><i class="dot dot-green"></i> Colegas &ldquo;Vou&rdquo;</span>
+          <span class="legend-item"><i class="dot dot-green"></i> Colaboradores &ldquo;Vou&rdquo;</span>
           <span class="legend-item"><i class="dot dot-yellow"></i> Sem resposta (reservadas)</span>
           <span class="legend-item"><i class="dot dot-blue"></i> Acompanhantes pagos</span>
           <span class="legend-item"><i class="dot dot-free"></i> Vagas livres</span>
@@ -1943,16 +1984,16 @@ textarea {
     </section>
 
     <!-- ================================================================ -->
-    <!-- VISÃO 1: ÁREA DO COLEGA                                          -->
+    <!-- VISÃO 1: ÁREA DO COLABORADOR                                     -->
     <!-- ================================================================ -->
-    <section id="panel-colleague" class="view-panel" aria-label="Área do Colega">
+    <section id="panel-colleague" class="view-panel" aria-label="Área do Colaborador">
       <!-- Estado A: Identificação por E-mail Institucional -->
       <div id="colleague-login-view" class="colleague-grid">
         <div class="card card-elevated">
           <div class="card-header">
             <h3>Identificação Institucional</h3>
             <p>
-              Informe seu e-mail institucional cadastrado na lista dos 28 colegas da equipe SUTI para confirmar sua presença em seu próprio nome.
+              Informe seu e-mail institucional cadastrado na lista oficial da equipe SUTI para confirmar sua presença em seu próprio nome.
             </p>
           </div>
 
@@ -1968,7 +2009,7 @@ textarea {
                 required
               />
               <small class="field-hint" id="colleague-auth-mode-hint">
-                Validação estrita contra a lista oficial dos 28 colegas cadastrados.
+                Validação estrita contra a lista oficial dos 28 colaboradores cadastrados.
               </small>
             </div>
 
@@ -2011,13 +2052,13 @@ textarea {
             <li>
               <span class="rule-badge badge-green">Prioridade</span>
               <div>
-                <strong>28 colegas isentos:</strong> sua vaga já nasce reservada automaticamente, sem custo.
+                <strong>Colaboradores isentos:</strong> sua vaga já nasce reservada automaticamente, sem custo.
               </div>
             </li>
             <li>
               <span class="rule-badge badge-blue">Dinâmico</span>
               <div>
-                <strong>Desistência libera vaga:</strong> se um colega registrar <em>&ldquo;Não vou&rdquo;</em>, a vaga dele é liberada imediatamente (+1 vaga para acompanhante).
+                <strong>Desistência libera vaga:</strong> se um colaborador registrar <em>&ldquo;Não vou&rdquo;</em>, a vaga dele é liberada automaticamente para acompanhante.
               </div>
             </li>
             <li>
@@ -2027,16 +2068,16 @@ textarea {
               </div>
             </li>
             <li>
-              <span class="rule-badge badge-red">Limite 35</span>
+              <span class="rule-badge badge-red">Confirmação</span>
               <div>
-                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida quando o organizador confirmar o status <strong>Pago</strong>. Sem vagas livres no momento, o pedido fica na <strong>Fila de Espera</strong>.
+                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida após confirmação do pagamento pelo organizador. Sem vagas livres no momento, o pedido entra na <strong>Fila de Espera</strong>.
               </div>
             </li>
           </ul>
         </aside>
       </div>
 
-      <!-- Estado B: Formulário de Confirmação do Colega Identificado -->
+      <!-- Estado B: Formulário de Confirmação do Colaborador Identificado -->
       <div id="colleague-rsvp-view" class="is-hidden">
         <div class="card card-elevated rsvp-card">
           <div class="colleague-identity-bar">
@@ -2044,16 +2085,16 @@ textarea {
               <div class="identity-avatar" id="colleague-avatar" aria-hidden="true">AS</div>
               <div>
                 <div class="identity-name-row">
-                  <h3 id="colleague-display-name">Nome do Colega</h3>
+                  <h3 id="colleague-display-name">Nome do Colaborador</h3>
                   <span class="mono-pill" id="colleague-txid-badge">FESTA01</span>
                 </div>
-                <p class="identity-email" id="colleague-display-email">colega@suti.gov.br</p>
+                <p class="identity-email" id="colleague-display-email">colaborador@suti.gov.br</p>
               </div>
             </div>
             <div class="identity-actions">
               <span class="status-badge" id="colleague-current-status-badge">Sem resposta</span>
               <button type="button" class="btn btn-outline btn-sm" id="btn-colleague-logout">
-                Trocar colega
+                Trocar colaborador
               </button>
             </div>
           </div>
@@ -2246,7 +2287,7 @@ textarea {
             </svg>
           </div>
           <h3>Acesso ao Modo Organizador</h3>
-          <p>Digite o PIN do organizador para gerenciar pagamentos, editar os 28 colegas, configurar o Pix e exportar dados.</p>
+          <p>Digite o PIN do organizador para gerenciar pagamentos, editar os 28 colaboradores, configurar o Pix e exportar dados.</p>
 
           <form id="organizer-pin-form" class="form-stack" novalidate>
             <div class="form-group">
@@ -2276,7 +2317,7 @@ textarea {
               Convidados (28)
             </button>
             <button type="button" class="subnav-tab" id="org-tab-directory" data-org-tab="directory" role="tab" aria-selected="false">
-              Editar 28 Colegas
+              Editar 28 Colaboradores
             </button>
             <button type="button" class="subnav-tab" id="org-tab-settings" data-org-tab="settings" role="tab" aria-selected="false">
               Pix &amp; Configurações
@@ -2320,7 +2361,7 @@ textarea {
             </div>
 
             <div class="table-meta-bar">
-              <span id="org-table-count">Exibindo 28 de 28 colegas</span>
+              <span id="org-table-count">Exibindo 28 de 28 colaboradores</span>
               <span id="org-capacity-guard-note"></span>
             </div>
 
@@ -2329,7 +2370,7 @@ textarea {
                 <thead>
                   <tr>
                     <th>TxID</th>
-                    <th>Colega &amp; E-mail Institucional</th>
+                    <th>Colaborador &amp; E-mail Institucional</th>
                     <th>Presença</th>
                     <th>Acompanhante</th>
                     <th>Status Acomp.</th>
@@ -2343,12 +2384,12 @@ textarea {
           </div>
         </div>
 
-        <!-- SUB-ABA 2: EDITAR LISTA DOS 28 COLEGAS -->
+        <!-- SUB-ABA 2: EDITAR LISTA DOS 28 COLABORADORES -->
         <div id="org-panel-directory" class="org-subpanel is-hidden">
           <div class="card card-elevated">
             <div class="card-header-row">
               <div>
-                <h3>Lista Oficial dos 28 Colegas SUTI</h3>
+                <h3>Lista Oficial dos 28 Colaboradores SUTI</h3>
                 <p>Edite nomes e e-mails institucionais diretamente. Os identificadores <code>FESTA01</code> a <code>FESTA28</code> são mantidos automaticamente.</p>
               </div>
               <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-bulk-import">
@@ -2382,7 +2423,7 @@ textarea {
               <div class="directory-list" id="org-directory-list"></div>
               <div class="form-footer-actions">
                 <button type="submit" class="btn btn-primary" id="btn-save-directory">
-                  Salvar Lista dos 28 Colegas
+                  Salvar Lista dos 28 Colaboradores
                 </button>
               </div>
             </form>
@@ -2465,7 +2506,7 @@ textarea {
               <div class="card-header">
                 <h3>Compartilhamento em Tempo Real (Google Apps Script + Sheets/Drive)</h3>
                 <p>
-                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colegas, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
+                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colaboradores, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
                 </p>
               </div>
 
@@ -2496,7 +2537,7 @@ textarea {
           <div class="export-grid">
             <article class="card card-elevated export-card">
               <h3>Exportar Planilha (CSV)</h3>
-              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colegas, presença, acompanhante, TxID Pix, status e comprovante.</p>
+              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colaboradores, presença, acompanhante, TxID Pix, status e comprovante.</p>
               <button type="button" class="btn btn-primary" id="btn-export-csv">
                 Baixar CSV (.csv)
               </button>
@@ -2504,7 +2545,7 @@ textarea {
 
             <article class="card card-elevated export-card">
               <h3>Exportar Backup Completo (JSON)</h3>
-              <p>Salva todos os dados, configurações do Pix, lista de 28 colegas e comprovantes anexados em um arquivo JSON portátil.</p>
+              <p>Salva todos os dados, configurações do Pix, lista de 28 colaboradores e comprovantes anexados em um arquivo JSON portátil.</p>
               <button type="button" class="btn btn-primary" id="btn-export-json">
                 Baixar JSON (.json)
               </button>
@@ -2521,7 +2562,7 @@ textarea {
 
             <article class="card card-elevated export-card export-card-danger">
               <h3>Reiniciar Lista (Estado Inicial)</h3>
-              <p>Zera todas as confirmações e comprovantes salvos localmente, retornando para 28 colegas sem resposta e 7 vagas livres.</p>
+              <p>Zera todas as confirmações e comprovantes salvos localmente, retornando para 28 colaboradores sem resposta e 7 vagas livres.</p>
               <button type="button" class="btn btn-danger-outline" id="btn-reset-state">
                 Restaurar Estado Inicial
               </button>
@@ -2534,7 +2575,7 @@ textarea {
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Confraternização da Equipe SUTI · Controle de Vagas (35 vagas · 28 colegas isentos · R$ 45,00 acompanhante)</span>
+      <span>Confraternização da Equipe SUTI · Confirmação de Presença</span>
       <span id="footer-version">Padrão Pix BR Code EMV / CRC16-CCITT</span>
     </div>
   </footer>
@@ -2558,7 +2599,7 @@ textarea {
   <div class="modal-backdrop is-hidden" id="edit-guest-modal" role="dialog" aria-modal="true" aria-labelledby="edit-guest-modal-title">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3 id="edit-guest-modal-title">Editar Registro do Colega</h3>
+        <h3 id="edit-guest-modal-title">Editar Registro do Colaborador</h3>
         <button type="button" class="icon-btn" id="btn-close-edit-modal" aria-label="Fechar modal">&times;</button>
       </div>
       <form id="org-edit-guest-form" class="modal-body form-stack" novalidate>
@@ -2566,7 +2607,7 @@ textarea {
         <div class="edit-guest-summary" id="edit-guest-summary"></div>
 
         <div class="form-group">
-          <label for="edit-guest-attendance">Presença do Colega</label>
+          <label for="edit-guest-attendance">Presença do Colaborador</label>
           <select id="edit-guest-attendance">
             <option value="sem_resposta">Sem resposta (vaga reservada)</option>
             <option value="vou">Vou (confirmado — isento)</option>
@@ -2986,6 +3027,7 @@ function computeDashboardMetrics(colleagues) {
     }
   }
 
+  const pessoasConfirmadas = colegasConfirmados + acompanhantesPagos;
   const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + acompanhantesPagos;
   const vagasLivresAcompanhantes = Math.max(
     0,
@@ -3001,6 +3043,7 @@ function computeDashboardMetrics(colleagues) {
     capacidadeTotal: MAX_CAPACITY,
     totalColegas: colleagues.length,
     colegasConfirmados,
+    pessoasConfirmadas,
     desistencias,
     semResposta,
     acompanhantesPagos,
@@ -3075,7 +3118,7 @@ function updateColleagueRsvp(
 ) {
   const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
   if (idx === -1) {
-    return { ok: false, error: 'Colega não encontrado na lista oficial dos 28 participantes.' };
+    return { ok: false, error: 'Colaborador não encontrado na lista oficial dos 28 participantes.' };
   }
 
   const current = state.colleagues[idx];
@@ -3087,7 +3130,7 @@ function updateColleagueRsvp(
 
   const metricsBefore = computeDashboardMetrics(state.colleagues);
 
-  // Se o colega estava em "Não vou" (vaga já liberada) e tenta ocupar vaga novamente ("Vou" ou "Sem resposta"),
+  // Se o colaborador estava em "Não vou" (vaga já liberada) e tenta ocupar vaga novamente ("Vou" ou "Sem resposta"),
   // verifica se a soma não ultrapassará 35 vagas.
   const wasOccupyingSpot = current.attendance !== ATTENDANCE.NO;
   const willOccupySpot = nextAttendance !== ATTENDANCE.NO;
@@ -3124,7 +3167,7 @@ function updateColleagueRsvp(
         };
       }
 
-      // Mantém status de pagamento já confirmado caso o colega apenas edite dados
+      // Mantém status de pagamento já confirmado caso o colaborador apenas edite dados
       companionPaid = Boolean(current.hasCompanion && current.companionPaid);
       companionRequestedAt = current.companionRequestedAt || new Date().toISOString();
     }
@@ -3179,14 +3222,14 @@ function updateColleagueRsvp(
 function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
   const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
   if (idx === -1) {
-    return { ok: false, error: 'Colega não encontrado.' };
+    return { ok: false, error: 'Colaborador não encontrado.' };
   }
 
   const current = state.colleagues[idx];
   if (current.attendance !== ATTENDANCE.YES || !current.hasCompanion) {
     return {
       ok: false,
-      error: 'Este colega não possui acompanhante registrado com presença confirmada.',
+      error: 'Este colaborador não possui acompanhante registrado com presença confirmada.',
     };
   }
 
@@ -3231,7 +3274,7 @@ function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
 }
 
 /**
- * Atualiza nomes e e-mails institucionais da lista dos 28 colegas (Modo Organizador).
+ * Atualiza nomes e e-mails institucionais da lista dos 28 colaboradores (Modo Organizador).
  * Valida unicidade de e-mails e mantém rigorosamente 28 registros com TxID FESTA01..FESTA28.
  *
  * @param {object} state
@@ -3241,7 +3284,7 @@ function updateColleaguesDirectory(state, updates) {
   if (!Array.isArray(updates) || updates.length !== COLLEAGUE_COUNT) {
     return {
       ok: false,
-      error: `A lista deve conter exatamente ${COLLEAGUE_COUNT} colegas.`,
+      error: `A lista deve conter exatamente ${COLLEAGUE_COUNT} colaboradores.`,
     };
   }
 
@@ -3255,13 +3298,13 @@ function updateColleaguesDirectory(state, updates) {
     const email = normalizeEmail(incoming.email);
 
     if (name.length < 2) {
-      return { ok: false, error: `Informe um nome válido para o colega #${i + 1}.` };
+      return { ok: false, error: `Informe um nome válido para o colaborador #${i + 1}.` };
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { ok: false, error: `E-mail institucional inválido para o colega #${i + 1} (${name}).` };
+      return { ok: false, error: `E-mail institucional inválido para o colaborador #${i + 1} (${name}).` };
     }
     if (seenEmails.has(email)) {
-      return { ok: false, error: `E-mail duplicado encontrado: ${email}. Cada colega deve ter um e-mail único.` };
+      return { ok: false, error: `E-mail duplicado encontrado: ${email}. Cada colaborador deve ter um e-mail único.` };
     }
     seenEmails.add(email);
 
@@ -3286,7 +3329,7 @@ function updateColleaguesDirectory(state, updates) {
 
 /**
  * Valida e sanitiza um objeto de estado importado via JSON,
- * garantindo integridade dos 28 colegas e a trava de capacidade máxima de 35 vagas.
+ * garantindo integridade dos 28 colaboradores e a trava de capacidade máxima de 35 vagas.
  *
  * @param {unknown} rawData
  * @returns {{ ok: boolean, state?: object, error?: string }}
@@ -3299,7 +3342,7 @@ function validateAndNormalizeImportedState(rawData) {
   if (!Array.isArray(rawData.colleagues) || rawData.colleagues.length !== COLLEAGUE_COUNT) {
     return {
       ok: false,
-      error: `O arquivo JSON deve conter exatamente ${COLLEAGUE_COUNT} colegas cadastrados.`,
+      error: `O arquivo JSON deve conter exatamente ${COLLEAGUE_COUNT} colaboradores cadastrados.`,
     };
   }
 
@@ -3309,12 +3352,12 @@ function validateAndNormalizeImportedState(rawData) {
   for (let i = 0; i < COLLEAGUE_COUNT; i += 1) {
     const item = rawData.colleagues[i];
     if (!item || typeof item !== 'object') {
-      return { ok: false, error: `Registro do colega #${i + 1} inválido.` };
+      return { ok: false, error: `Registro do colaborador #${i + 1} inválido.` };
     }
     const name = String(item.name || '').trim();
     const email = normalizeEmail(item.email);
     if (!name || !email) {
-      return { ok: false, error: `Nome ou e-mail ausente no colega #${i + 1}.` };
+      return { ok: false, error: `Nome ou e-mail ausente no colaborador #${i + 1}.` };
     }
     if (seenEmails.has(email)) {
       return { ok: false, error: `E-mail duplicado no JSON: ${email}.` };
@@ -3867,7 +3910,7 @@ function exportStateToCsv(state) {
   const headers = [
     'Nº',
     'TxID Pix',
-    'Colega',
+    'Colaborador',
     'E-mail Institucional',
     'Presença',
     'Acompanhante (0/1)',
@@ -4317,13 +4360,36 @@ function renderHeaderAndHero() {
   if (hasRemoteBackend() && cfg.requireEmailOtp) {
     authHint.textContent = 'Um código OTP de 6 dígitos será enviado para o seu e-mail institucional cadastrado.';
   } else {
-    authHint.textContent = 'Validação estrita contra a lista oficial dos 28 colegas cadastrados.';
+    authHint.textContent = 'Validação estrita contra a lista oficial dos 28 colaboradores cadastrados.';
   }
 }
 
 function renderDashboard() {
   const m = computeDashboardMetrics(appState.colleagues);
+  const showOrganizerDashboard = activeView === 'organizer' && organizerUnlocked;
 
+  $('dashboard-public').classList.toggle('is-hidden', showOrganizerDashboard);
+  $('dashboard-organizer').classList.toggle('is-hidden', !showOrganizerDashboard);
+
+  // 1) Painel simplificado (visão do colaborador: 3 indicadores essenciais)
+  $('metric-pessoas-confirmadas').textContent = String(m.pessoasConfirmadas);
+  $('metric-faltam-responder').textContent = String(m.semResposta);
+  $('metric-vagas-livres-publico').textContent = String(m.vagasLivresAcompanhantes);
+
+  const publicFreeCard = $('kpi-public-free');
+  const publicFreeFoot = $('metric-vagas-livres-publico-foot');
+  if (m.capacidadeAtingida) {
+    publicFreeCard.classList.remove('is-available');
+    publicFreeCard.classList.add('is-full');
+    publicFreeFoot.textContent = 'Fila de espera ativa';
+  } else {
+    publicFreeCard.classList.remove('is-full');
+    publicFreeCard.classList.add('is-available');
+    publicFreeFoot.textContent =
+      m.vagasLivresAcompanhantes === 1 ? '1 vaga disponível' : 'Disponíveis agora';
+  }
+
+  // 2) Painel gerencial completo (visão exclusiva do Modo Organizador desbloqueado)
   $('metric-capacidade-total').textContent = String(m.capacidadeTotal);
   $('metric-colegas-confirmados').textContent = String(m.colegasConfirmados);
   $('metric-desistencias').textContent = String(m.desistencias);
@@ -4382,6 +4448,8 @@ function switchMainView(view) {
   $('nav-tab-colleague').setAttribute('aria-pressed', String(isColleague));
   $('nav-tab-organizer').classList.toggle('is-active', !isColleague);
   $('nav-tab-organizer').setAttribute('aria-pressed', String(!isColleague));
+
+  renderDashboard();
 
   if (!isColleague) {
     renderOrganizerView();
@@ -4500,7 +4568,7 @@ function renderCompanionDynamicBanner(colleague, metrics) {
   } else {
     banner.classList.add('alert-danger');
     banner.textContent =
-      'Todas as 35 vagas estão ocupadas ou reservadas no momento. Seu acompanhante será registrado na "Fila de Espera" e liberado assim que algum colega registrar desistência.';
+      'Não há vagas livres para acompanhantes no momento. Seu acompanhante será registrado na "Fila de Espera" e liberado assim que surgir uma vaga.';
   }
 }
 
@@ -4657,7 +4725,7 @@ async function handleColleagueEmailSubmit(event) {
   if (!colleague) {
     setAlert(
       $('colleague-login-error'),
-      'E-mail institucional não encontrado na lista oficial dos 28 colegas da equipe SUTI. Verifique a digitação ou solicite inclusão ao organizador.'
+      'E-mail institucional não encontrado na lista oficial dos 28 colaboradores da equipe SUTI. Verifique a digitação ou solicite inclusão ao organizador.'
     );
     return;
   }
@@ -4899,7 +4967,7 @@ function renderOrganizerGuestsTable() {
     return true;
   });
 
-  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colegas · Arrecadado: ${formatCurrency(
+  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colaboradores · Arrecadado: ${formatCurrency(
     metrics.arrecadacaoConfirmada
   )}`;
 
@@ -5003,7 +5071,7 @@ async function handleTogglePaid(colleagueId, markAsPaid) {
   }
 }
 
-// Sub-aba 2: Editar 28 Colegas
+// Sub-aba 2: Editar 28 Colaboradores
 function renderOrganizerDirectoryEditor() {
   const container = $('org-directory-list');
   container.innerHTML = appState.colleagues
@@ -5015,8 +5083,8 @@ function renderOrganizerDirectoryEditor() {
           type="text"
           class="dir-name-input"
           value="${escapeHtml(c.name)}"
-          placeholder="Nome completo do colega #${c.id}"
-          aria-label="Nome do colega ${c.txId}"
+          placeholder="Nome completo do colaborador #${c.id}"
+          aria-label="Nome do colaborador ${c.txId}"
           required
         />
         <input
@@ -5024,7 +5092,7 @@ function renderOrganizerDirectoryEditor() {
           class="dir-email-input"
           value="${escapeHtml(c.email)}"
           placeholder="email@suti.gov.br"
-          aria-label="E-mail institucional do colega ${c.txId}"
+          aria-label="E-mail institucional do colaborador ${c.txId}"
           required
         />
       </div>
@@ -5063,7 +5131,7 @@ async function handleDirectorySave(event) {
   }
 
   if (commitState(res.state)) {
-    showToast('Lista dos 28 colegas atualizada com sucesso!', 'success');
+    showToast('Lista dos 28 colaboradores atualizada com sucesso!', 'success');
   }
 }
 
@@ -5083,7 +5151,7 @@ function handleApplyBulkImport() {
     rows[i].querySelector('.dir-email-input').value = parsed.entries[i].email;
   }
 
-  showToast(`${limit} colega(s) preenchidos nos campos abaixo. Clique em "Salvar Lista" para confirmar.`, 'info');
+  showToast(`${limit} colaborador(es) preenchidos nos campos abaixo. Clique em "Salvar Lista" para confirmar.`, 'info');
   $('bulk-import-drawer').classList.add('is-hidden');
 }
 
@@ -5401,7 +5469,7 @@ function handleResetState() {
   colleagueSession = null;
   saveColleagueSession(null);
   if (commitState(fresh)) {
-    showToast('Estado inicial restaurado (28 colegas sem resposta · 7 vagas livres).', 'warning');
+    showToast('Estado inicial restaurado (28 colaboradores sem resposta · 7 vagas livres).', 'warning');
   }
 }
 
@@ -5423,7 +5491,7 @@ function bindEvents() {
   $('nav-tab-colleague').addEventListener('click', () => switchMainView('colleague'));
   $('nav-tab-organizer').addEventListener('click', () => switchMainView('organizer'));
 
-  // Login do Colega & OTP
+  // Login do Colaborador & OTP
   $('colleague-email-form').addEventListener('submit', handleColleagueEmailSubmit);
   $('colleague-otp-form').addEventListener('submit', handleColleagueOtpSubmit);
   $('btn-back-to-email').addEventListener('click', () => {
@@ -5441,7 +5509,7 @@ function bindEvents() {
     renderColleagueView();
   });
 
-  // Formulário RSVP do Colega
+  // Formulário RSVP do Colaborador
   $('rsvp-attendance-yes').addEventListener('change', syncColleagueFormVisibility);
   $('rsvp-attendance-no').addEventListener('change', syncColleagueFormVisibility);
   $('companion-count-0').addEventListener('change', syncColleagueFormVisibility);
@@ -5483,12 +5551,14 @@ function bindEvents() {
     }
     organizerUnlocked = true;
     $('organizer-pin-input').value = '';
+    renderDashboard();
     renderOrganizerView();
     showToast('Modo Organizador desbloqueado!', 'success');
   });
 
   $('btn-lock-organizer').addEventListener('click', () => {
     organizerUnlocked = false;
+    renderDashboard();
     renderOrganizerView();
     showToast('Modo Organizador bloqueado.', 'info');
   });

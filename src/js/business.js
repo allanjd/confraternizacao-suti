@@ -54,6 +54,7 @@ export function computeDashboardMetrics(colleagues) {
     }
   }
 
+  const pessoasConfirmadas = colegasConfirmados + acompanhantesPagos;
   const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + acompanhantesPagos;
   const vagasLivresAcompanhantes = Math.max(
     0,
@@ -69,6 +70,7 @@ export function computeDashboardMetrics(colleagues) {
     capacidadeTotal: MAX_CAPACITY,
     totalColegas: colleagues.length,
     colegasConfirmados,
+    pessoasConfirmadas,
     desistencias,
     semResposta,
     acompanhantesPagos,
@@ -143,7 +145,7 @@ export function updateColleagueRsvp(
 ) {
   const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
   if (idx === -1) {
-    return { ok: false, error: 'Colega não encontrado na lista oficial dos 28 participantes.' };
+    return { ok: false, error: 'Colaborador não encontrado na lista oficial dos 28 participantes.' };
   }
 
   const current = state.colleagues[idx];
@@ -155,7 +157,7 @@ export function updateColleagueRsvp(
 
   const metricsBefore = computeDashboardMetrics(state.colleagues);
 
-  // Se o colega estava em "Não vou" (vaga já liberada) e tenta ocupar vaga novamente ("Vou" ou "Sem resposta"),
+  // Se o colaborador estava em "Não vou" (vaga já liberada) e tenta ocupar vaga novamente ("Vou" ou "Sem resposta"),
   // verifica se a soma não ultrapassará 35 vagas.
   const wasOccupyingSpot = current.attendance !== ATTENDANCE.NO;
   const willOccupySpot = nextAttendance !== ATTENDANCE.NO;
@@ -192,7 +194,7 @@ export function updateColleagueRsvp(
         };
       }
 
-      // Mantém status de pagamento já confirmado caso o colega apenas edite dados
+      // Mantém status de pagamento já confirmado caso o colaborador apenas edite dados
       companionPaid = Boolean(current.hasCompanion && current.companionPaid);
       companionRequestedAt = current.companionRequestedAt || new Date().toISOString();
     }
@@ -247,14 +249,14 @@ export function updateColleagueRsvp(
 export function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
   const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
   if (idx === -1) {
-    return { ok: false, error: 'Colega não encontrado.' };
+    return { ok: false, error: 'Colaborador não encontrado.' };
   }
 
   const current = state.colleagues[idx];
   if (current.attendance !== ATTENDANCE.YES || !current.hasCompanion) {
     return {
       ok: false,
-      error: 'Este colega não possui acompanhante registrado com presença confirmada.',
+      error: 'Este colaborador não possui acompanhante registrado com presença confirmada.',
     };
   }
 
@@ -299,7 +301,7 @@ export function setCompanionPaymentStatus(state, colleagueId, markAsPaid) {
 }
 
 /**
- * Atualiza nomes e e-mails institucionais da lista dos 28 colegas (Modo Organizador).
+ * Atualiza nomes e e-mails institucionais da lista dos 28 colaboradores (Modo Organizador).
  * Valida unicidade de e-mails e mantém rigorosamente 28 registros com TxID FESTA01..FESTA28.
  *
  * @param {object} state
@@ -309,7 +311,7 @@ export function updateColleaguesDirectory(state, updates) {
   if (!Array.isArray(updates) || updates.length !== COLLEAGUE_COUNT) {
     return {
       ok: false,
-      error: `A lista deve conter exatamente ${COLLEAGUE_COUNT} colegas.`,
+      error: `A lista deve conter exatamente ${COLLEAGUE_COUNT} colaboradores.`,
     };
   }
 
@@ -323,13 +325,13 @@ export function updateColleaguesDirectory(state, updates) {
     const email = normalizeEmail(incoming.email);
 
     if (name.length < 2) {
-      return { ok: false, error: `Informe um nome válido para o colega #${i + 1}.` };
+      return { ok: false, error: `Informe um nome válido para o colaborador #${i + 1}.` };
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { ok: false, error: `E-mail institucional inválido para o colega #${i + 1} (${name}).` };
+      return { ok: false, error: `E-mail institucional inválido para o colaborador #${i + 1} (${name}).` };
     }
     if (seenEmails.has(email)) {
-      return { ok: false, error: `E-mail duplicado encontrado: ${email}. Cada colega deve ter um e-mail único.` };
+      return { ok: false, error: `E-mail duplicado encontrado: ${email}. Cada colaborador deve ter um e-mail único.` };
     }
     seenEmails.add(email);
 
@@ -354,7 +356,7 @@ export function updateColleaguesDirectory(state, updates) {
 
 /**
  * Valida e sanitiza um objeto de estado importado via JSON,
- * garantindo integridade dos 28 colegas e a trava de capacidade máxima de 35 vagas.
+ * garantindo integridade dos 28 colaboradores e a trava de capacidade máxima de 35 vagas.
  *
  * @param {unknown} rawData
  * @returns {{ ok: boolean, state?: object, error?: string }}
@@ -367,7 +369,7 @@ export function validateAndNormalizeImportedState(rawData) {
   if (!Array.isArray(rawData.colleagues) || rawData.colleagues.length !== COLLEAGUE_COUNT) {
     return {
       ok: false,
-      error: `O arquivo JSON deve conter exatamente ${COLLEAGUE_COUNT} colegas cadastrados.`,
+      error: `O arquivo JSON deve conter exatamente ${COLLEAGUE_COUNT} colaboradores cadastrados.`,
     };
   }
 
@@ -377,12 +379,12 @@ export function validateAndNormalizeImportedState(rawData) {
   for (let i = 0; i < COLLEAGUE_COUNT; i += 1) {
     const item = rawData.colleagues[i];
     if (!item || typeof item !== 'object') {
-      return { ok: false, error: `Registro do colega #${i + 1} inválido.` };
+      return { ok: false, error: `Registro do colaborador #${i + 1} inválido.` };
     }
     const name = String(item.name || '').trim();
     const email = normalizeEmail(item.email);
     if (!name || !email) {
-      return { ok: false, error: `Nome ou e-mail ausente no colega #${i + 1}.` };
+      return { ok: false, error: `Nome ou e-mail ausente no colaborador #${i + 1}.` };
     }
     if (seenEmails.has(email)) {
       return { ok: false, error: `E-mail duplicado no JSON: ${email}.` };

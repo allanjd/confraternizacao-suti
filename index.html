@@ -43,7 +43,7 @@
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
             <circle cx="12" cy="7" r="4"/>
           </svg>
-          <span>Área do Colega</span>
+          <span>Área do Colaborador</span>
         </button>
         <button type="button" class="nav-tab" id="nav-tab-organizer" data-view="organizer" aria-pressed="false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -88,16 +88,38 @@
       </div>
 
       <div class="event-rules-chip">
-        <div class="rule-line"><strong>35 vagas</strong> no total</div>
-        <div class="rule-line"><strong>28 colegas SUTI</strong> prioritários e isentos</div>
+        <div class="rule-line"><strong>Colaboradores SUTI</strong> isentos</div>
         <div class="rule-line"><strong>R$ 45,00</strong> por acompanhante (máx. 1)</div>
       </div>
     </section>
 
-    <!-- Painel de Resumo (Dashboard) em Tempo Real -->
-    <section class="dashboard-section" aria-label="Painel de resumo de vagas em tempo real">
+    <!-- Painel Simplificado (Visão do Colaborador: apenas 3 indicadores essenciais) -->
+    <section class="dashboard-section" id="dashboard-public" aria-label="Resumo rápido de vagas">
+      <div class="kpi-grid kpi-grid-public">
+        <article class="kpi-card kpi-green" id="kpi-public-confirmed">
+          <span class="kpi-label">Pessoas Confirmadas</span>
+          <strong class="kpi-value" id="metric-pessoas-confirmadas">0</strong>
+          <span class="kpi-foot">Presenças confirmadas</span>
+        </article>
+
+        <article class="kpi-card kpi-yellow" id="kpi-public-pending">
+          <span class="kpi-label">Faltam Responder</span>
+          <strong class="kpi-value" id="metric-faltam-responder">28</strong>
+          <span class="kpi-foot">Colaboradores pendentes</span>
+        </article>
+
+        <article class="kpi-card kpi-highlight is-available" id="kpi-public-free">
+          <span class="kpi-label">Vagas Livres p/ Acompanhantes</span>
+          <strong class="kpi-value" id="metric-vagas-livres-publico">7</strong>
+          <span class="kpi-foot" id="metric-vagas-livres-publico-foot">Disponíveis agora</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- Painel Completo (Visão Exclusiva do Modo Organizador Desbloqueado) -->
+    <section class="dashboard-section is-hidden" id="dashboard-organizer" aria-label="Painel gerencial de vagas em tempo real">
       <div class="section-heading-row">
-        <h2>Painel de Vagas em Tempo Real</h2>
+        <h2>Painel Gerencial de Vagas</h2>
         <span class="capacity-pill" id="capacity-status-pill">Vagas disponíveis</span>
       </div>
 
@@ -109,7 +131,7 @@
         </article>
 
         <article class="kpi-card kpi-green" id="kpi-card-confirmed">
-          <span class="kpi-label">Colegas Confirmados</span>
+          <span class="kpi-label">Colaboradores Confirmados</span>
           <strong class="kpi-value" id="metric-colegas-confirmados">0</strong>
           <span class="kpi-foot">Responderam &ldquo;Vou&rdquo; (isentos)</span>
         </article>
@@ -152,7 +174,7 @@
           <div class="bar-seg seg-free" id="bar-seg-free" style="width: 20%"></div>
         </div>
         <div class="occupancy-legend">
-          <span class="legend-item"><i class="dot dot-green"></i> Colegas &ldquo;Vou&rdquo;</span>
+          <span class="legend-item"><i class="dot dot-green"></i> Colaboradores &ldquo;Vou&rdquo;</span>
           <span class="legend-item"><i class="dot dot-yellow"></i> Sem resposta (reservadas)</span>
           <span class="legend-item"><i class="dot dot-blue"></i> Acompanhantes pagos</span>
           <span class="legend-item"><i class="dot dot-free"></i> Vagas livres</span>
@@ -161,16 +183,16 @@
     </section>
 
     <!-- ================================================================ -->
-    <!-- VISÃO 1: ÁREA DO COLEGA                                          -->
+    <!-- VISÃO 1: ÁREA DO COLABORADOR                                     -->
     <!-- ================================================================ -->
-    <section id="panel-colleague" class="view-panel" aria-label="Área do Colega">
+    <section id="panel-colleague" class="view-panel" aria-label="Área do Colaborador">
       <!-- Estado A: Identificação por E-mail Institucional -->
       <div id="colleague-login-view" class="colleague-grid">
         <div class="card card-elevated">
           <div class="card-header">
             <h3>Identificação Institucional</h3>
             <p>
-              Informe seu e-mail institucional cadastrado na lista dos 28 colegas da equipe SUTI para confirmar sua presença em seu próprio nome.
+              Informe seu e-mail institucional cadastrado na lista oficial da equipe SUTI para confirmar sua presença em seu próprio nome.
             </p>
           </div>
 
@@ -186,7 +208,7 @@
                 required
               />
               <small class="field-hint" id="colleague-auth-mode-hint">
-                Validação estrita contra a lista oficial dos 28 colegas cadastrados.
+                Validação estrita contra a lista oficial dos 28 colaboradores cadastrados.
               </small>
             </div>
 
@@ -229,13 +251,13 @@
             <li>
               <span class="rule-badge badge-green">Prioridade</span>
               <div>
-                <strong>28 colegas isentos:</strong> sua vaga já nasce reservada automaticamente, sem custo.
+                <strong>Colaboradores isentos:</strong> sua vaga já nasce reservada automaticamente, sem custo.
               </div>
             </li>
             <li>
               <span class="rule-badge badge-blue">Dinâmico</span>
               <div>
-                <strong>Desistência libera vaga:</strong> se um colega registrar <em>&ldquo;Não vou&rdquo;</em>, a vaga dele é liberada imediatamente (+1 vaga para acompanhante).
+                <strong>Desistência libera vaga:</strong> se um colaborador registrar <em>&ldquo;Não vou&rdquo;</em>, a vaga dele é liberada automaticamente para acompanhante.
               </div>
             </li>
             <li>
@@ -245,16 +267,16 @@
               </div>
             </li>
             <li>
-              <span class="rule-badge badge-red">Limite 35</span>
+              <span class="rule-badge badge-red">Confirmação</span>
               <div>
-                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida quando o organizador confirmar o status <strong>Pago</strong>. Sem vagas livres no momento, o pedido fica na <strong>Fila de Espera</strong>.
+                <strong>Efetivação e Fila de Espera:</strong> a vaga do acompanhante só é garantida após confirmação do pagamento pelo organizador. Sem vagas livres no momento, o pedido entra na <strong>Fila de Espera</strong>.
               </div>
             </li>
           </ul>
         </aside>
       </div>
 
-      <!-- Estado B: Formulário de Confirmação do Colega Identificado -->
+      <!-- Estado B: Formulário de Confirmação do Colaborador Identificado -->
       <div id="colleague-rsvp-view" class="is-hidden">
         <div class="card card-elevated rsvp-card">
           <div class="colleague-identity-bar">
@@ -262,16 +284,16 @@
               <div class="identity-avatar" id="colleague-avatar" aria-hidden="true">AS</div>
               <div>
                 <div class="identity-name-row">
-                  <h3 id="colleague-display-name">Nome do Colega</h3>
+                  <h3 id="colleague-display-name">Nome do Colaborador</h3>
                   <span class="mono-pill" id="colleague-txid-badge">FESTA01</span>
                 </div>
-                <p class="identity-email" id="colleague-display-email">colega@suti.gov.br</p>
+                <p class="identity-email" id="colleague-display-email">colaborador@suti.gov.br</p>
               </div>
             </div>
             <div class="identity-actions">
               <span class="status-badge" id="colleague-current-status-badge">Sem resposta</span>
               <button type="button" class="btn btn-outline btn-sm" id="btn-colleague-logout">
-                Trocar colega
+                Trocar colaborador
               </button>
             </div>
           </div>
@@ -464,7 +486,7 @@
             </svg>
           </div>
           <h3>Acesso ao Modo Organizador</h3>
-          <p>Digite o PIN do organizador para gerenciar pagamentos, editar os 28 colegas, configurar o Pix e exportar dados.</p>
+          <p>Digite o PIN do organizador para gerenciar pagamentos, editar os 28 colaboradores, configurar o Pix e exportar dados.</p>
 
           <form id="organizer-pin-form" class="form-stack" novalidate>
             <div class="form-group">
@@ -494,7 +516,7 @@
               Convidados (28)
             </button>
             <button type="button" class="subnav-tab" id="org-tab-directory" data-org-tab="directory" role="tab" aria-selected="false">
-              Editar 28 Colegas
+              Editar 28 Colaboradores
             </button>
             <button type="button" class="subnav-tab" id="org-tab-settings" data-org-tab="settings" role="tab" aria-selected="false">
               Pix &amp; Configurações
@@ -538,7 +560,7 @@
             </div>
 
             <div class="table-meta-bar">
-              <span id="org-table-count">Exibindo 28 de 28 colegas</span>
+              <span id="org-table-count">Exibindo 28 de 28 colaboradores</span>
               <span id="org-capacity-guard-note"></span>
             </div>
 
@@ -547,7 +569,7 @@
                 <thead>
                   <tr>
                     <th>TxID</th>
-                    <th>Colega &amp; E-mail Institucional</th>
+                    <th>Colaborador &amp; E-mail Institucional</th>
                     <th>Presença</th>
                     <th>Acompanhante</th>
                     <th>Status Acomp.</th>
@@ -561,12 +583,12 @@
           </div>
         </div>
 
-        <!-- SUB-ABA 2: EDITAR LISTA DOS 28 COLEGAS -->
+        <!-- SUB-ABA 2: EDITAR LISTA DOS 28 COLABORADORES -->
         <div id="org-panel-directory" class="org-subpanel is-hidden">
           <div class="card card-elevated">
             <div class="card-header-row">
               <div>
-                <h3>Lista Oficial dos 28 Colegas SUTI</h3>
+                <h3>Lista Oficial dos 28 Colaboradores SUTI</h3>
                 <p>Edite nomes e e-mails institucionais diretamente. Os identificadores <code>FESTA01</code> a <code>FESTA28</code> são mantidos automaticamente.</p>
               </div>
               <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-bulk-import">
@@ -600,7 +622,7 @@
               <div class="directory-list" id="org-directory-list"></div>
               <div class="form-footer-actions">
                 <button type="submit" class="btn btn-primary" id="btn-save-directory">
-                  Salvar Lista dos 28 Colegas
+                  Salvar Lista dos 28 Colaboradores
                 </button>
               </div>
             </form>
@@ -683,7 +705,7 @@
               <div class="card-header">
                 <h3>Compartilhamento em Tempo Real (Google Apps Script + Sheets/Drive)</h3>
                 <p>
-                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colegas, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
+                  Por padrão, os dados são salvos com segurança no navegador (<code>localStorage</code>). Para sincronizar em tempo real entre todos os 28 colaboradores, armazenar comprovantes no Google Drive e enviar códigos OTP por e-mail institucional, cole abaixo a URL do Web App publicado a partir de <code>backend/Code.gs</code>.
                 </p>
               </div>
 
@@ -714,7 +736,7 @@
           <div class="export-grid">
             <article class="card card-elevated export-card">
               <h3>Exportar Planilha (CSV)</h3>
-              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colegas, presença, acompanhante, TxID Pix, status e comprovante.</p>
+              <p>Gera um arquivo CSV UTF-8 pronto para abrir no Excel com os 28 colaboradores, presença, acompanhante, TxID Pix, status e comprovante.</p>
               <button type="button" class="btn btn-primary" id="btn-export-csv">
                 Baixar CSV (.csv)
               </button>
@@ -722,7 +744,7 @@
 
             <article class="card card-elevated export-card">
               <h3>Exportar Backup Completo (JSON)</h3>
-              <p>Salva todos os dados, configurações do Pix, lista de 28 colegas e comprovantes anexados em um arquivo JSON portátil.</p>
+              <p>Salva todos os dados, configurações do Pix, lista de 28 colaboradores e comprovantes anexados em um arquivo JSON portátil.</p>
               <button type="button" class="btn btn-primary" id="btn-export-json">
                 Baixar JSON (.json)
               </button>
@@ -739,7 +761,7 @@
 
             <article class="card card-elevated export-card export-card-danger">
               <h3>Reiniciar Lista (Estado Inicial)</h3>
-              <p>Zera todas as confirmações e comprovantes salvos localmente, retornando para 28 colegas sem resposta e 7 vagas livres.</p>
+              <p>Zera todas as confirmações e comprovantes salvos localmente, retornando para 28 colaboradores sem resposta e 7 vagas livres.</p>
               <button type="button" class="btn btn-danger-outline" id="btn-reset-state">
                 Restaurar Estado Inicial
               </button>
@@ -752,7 +774,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>Confraternização da Equipe SUTI · Controle de Vagas (35 vagas · 28 colegas isentos · R$ 45,00 acompanhante)</span>
+      <span>Confraternização da Equipe SUTI · Confirmação de Presença</span>
       <span id="footer-version">Padrão Pix BR Code EMV / CRC16-CCITT</span>
     </div>
   </footer>
@@ -776,7 +798,7 @@
   <div class="modal-backdrop is-hidden" id="edit-guest-modal" role="dialog" aria-modal="true" aria-labelledby="edit-guest-modal-title">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3 id="edit-guest-modal-title">Editar Registro do Colega</h3>
+        <h3 id="edit-guest-modal-title">Editar Registro do Colaborador</h3>
         <button type="button" class="icon-btn" id="btn-close-edit-modal" aria-label="Fechar modal">&times;</button>
       </div>
       <form id="org-edit-guest-form" class="modal-body form-stack" novalidate>
@@ -784,7 +806,7 @@
         <div class="edit-guest-summary" id="edit-guest-summary"></div>
 
         <div class="form-group">
-          <label for="edit-guest-attendance">Presença do Colega</label>
+          <label for="edit-guest-attendance">Presença do Colaborador</label>
           <select id="edit-guest-attendance">
             <option value="sem_resposta">Sem resposta (vaga reservada)</option>
             <option value="vou">Vou (confirmado — isento)</option>

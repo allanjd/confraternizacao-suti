@@ -46,7 +46,7 @@ export function exportStateToCsv(state) {
   const headers = [
     'Nº',
     'TxID Pix',
-    'Colega',
+    'Colaborador',
     'E-mail Institucional',
     'Presença',
     'Acompanhante (0/1)',

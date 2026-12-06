@@ -220,13 +220,36 @@ function renderHeaderAndHero() {
   if (hasRemoteBackend() && cfg.requireEmailOtp) {
     authHint.textContent = 'Um código OTP de 6 dígitos será enviado para o seu e-mail institucional cadastrado.';
   } else {
-    authHint.textContent = 'Validação estrita contra a lista oficial dos 28 colegas cadastrados.';
+    authHint.textContent = 'Validação estrita contra a lista oficial dos 28 colaboradores cadastrados.';
   }
 }
 
 function renderDashboard() {
   const m = computeDashboardMetrics(appState.colleagues);
+  const showOrganizerDashboard = activeView === 'organizer' && organizerUnlocked;
 
+  $('dashboard-public').classList.toggle('is-hidden', showOrganizerDashboard);
+  $('dashboard-organizer').classList.toggle('is-hidden', !showOrganizerDashboard);
+
+  // 1) Painel simplificado (visão do colaborador: 3 indicadores essenciais)
+  $('metric-pessoas-confirmadas').textContent = String(m.pessoasConfirmadas);
+  $('metric-faltam-responder').textContent = String(m.semResposta);
+  $('metric-vagas-livres-publico').textContent = String(m.vagasLivresAcompanhantes);
+
+  const publicFreeCard = $('kpi-public-free');
+  const publicFreeFoot = $('metric-vagas-livres-publico-foot');
+  if (m.capacidadeAtingida) {
+    publicFreeCard.classList.remove('is-available');
+    publicFreeCard.classList.add('is-full');
+    publicFreeFoot.textContent = 'Fila de espera ativa';
+  } else {
+    publicFreeCard.classList.remove('is-full');
+    publicFreeCard.classList.add('is-available');
+    publicFreeFoot.textContent =
+      m.vagasLivresAcompanhantes === 1 ? '1 vaga disponível' : 'Disponíveis agora';
+  }
+
+  // 2) Painel gerencial completo (visão exclusiva do Modo Organizador desbloqueado)
   $('metric-capacidade-total').textContent = String(m.capacidadeTotal);
   $('metric-colegas-confirmados').textContent = String(m.colegasConfirmados);
   $('metric-desistencias').textContent = String(m.desistencias);
@@ -285,6 +308,8 @@ function switchMainView(view) {
   $('nav-tab-colleague').setAttribute('aria-pressed', String(isColleague));
   $('nav-tab-organizer').classList.toggle('is-active', !isColleague);
   $('nav-tab-organizer').setAttribute('aria-pressed', String(!isColleague));
+
+  renderDashboard();
 
   if (!isColleague) {
     renderOrganizerView();
@@ -403,7 +428,7 @@ function renderCompanionDynamicBanner(colleague, metrics) {
   } else {
     banner.classList.add('alert-danger');
     banner.textContent =
-      'Todas as 35 vagas estão ocupadas ou reservadas no momento. Seu acompanhante será registrado na "Fila de Espera" e liberado assim que algum colega registrar desistência.';
+      'Não há vagas livres para acompanhantes no momento. Seu acompanhante será registrado na "Fila de Espera" e liberado assim que surgir uma vaga.';
   }
 }
 
@@ -560,7 +585,7 @@ async function handleColleagueEmailSubmit(event) {
   if (!colleague) {
     setAlert(
       $('colleague-login-error'),
-      'E-mail institucional não encontrado na lista oficial dos 28 colegas da equipe SUTI. Verifique a digitação ou solicite inclusão ao organizador.'
+      'E-mail institucional não encontrado na lista oficial dos 28 colaboradores da equipe SUTI. Verifique a digitação ou solicite inclusão ao organizador.'
     );
     return;
   }
@@ -802,7 +827,7 @@ function renderOrganizerGuestsTable() {
     return true;
   });
 
-  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colegas · Arrecadado: ${formatCurrency(
+  $('org-table-count').textContent = `Exibindo ${filtered.length} de ${appState.colleagues.length} colaboradores · Arrecadado: ${formatCurrency(
     metrics.arrecadacaoConfirmada
   )}`;
 
@@ -906,7 +931,7 @@ async function handleTogglePaid(colleagueId, markAsPaid) {
   }
 }
 
-// Sub-aba 2: Editar 28 Colegas
+// Sub-aba 2: Editar 28 Colaboradores
 function renderOrganizerDirectoryEditor() {
   const container = $('org-directory-list');
   container.innerHTML = appState.colleagues
@@ -918,8 +943,8 @@ function renderOrganizerDirectoryEditor() {
           type="text"
           class="dir-name-input"
           value="${escapeHtml(c.name)}"
-          placeholder="Nome completo do colega #${c.id}"
-          aria-label="Nome do colega ${c.txId}"
+          placeholder="Nome completo do colaborador #${c.id}"
+          aria-label="Nome do colaborador ${c.txId}"
           required
         />
         <input
@@ -927,7 +952,7 @@ function renderOrganizerDirectoryEditor() {
           class="dir-email-input"
           value="${escapeHtml(c.email)}"
           placeholder="email@suti.gov.br"
-          aria-label="E-mail institucional do colega ${c.txId}"
+          aria-label="E-mail institucional do colaborador ${c.txId}"
           required
         />
       </div>
@@ -966,7 +991,7 @@ async function handleDirectorySave(event) {
   }
 
   if (commitState(res.state)) {
-    showToast('Lista dos 28 colegas atualizada com sucesso!', 'success');
+    showToast('Lista dos 28 colaboradores atualizada com sucesso!', 'success');
   }
 }
 
@@ -986,7 +1011,7 @@ function handleApplyBulkImport() {
     rows[i].querySelector('.dir-email-input').value = parsed.entries[i].email;
   }
 
-  showToast(`${limit} colega(s) preenchidos nos campos abaixo. Clique em "Salvar Lista" para confirmar.`, 'info');
+  showToast(`${limit} colaborador(es) preenchidos nos campos abaixo. Clique em "Salvar Lista" para confirmar.`, 'info');
   $('bulk-import-drawer').classList.add('is-hidden');
 }
 
@@ -1304,7 +1329,7 @@ function handleResetState() {
   colleagueSession = null;
   saveColleagueSession(null);
   if (commitState(fresh)) {
-    showToast('Estado inicial restaurado (28 colegas sem resposta · 7 vagas livres).', 'warning');
+    showToast('Estado inicial restaurado (28 colaboradores sem resposta · 7 vagas livres).', 'warning');
   }
 }
 
@@ -1326,7 +1351,7 @@ function bindEvents() {
   $('nav-tab-colleague').addEventListener('click', () => switchMainView('colleague'));
   $('nav-tab-organizer').addEventListener('click', () => switchMainView('organizer'));
 
-  // Login do Colega & OTP
+  // Login do Colaborador & OTP
   $('colleague-email-form').addEventListener('submit', handleColleagueEmailSubmit);
   $('colleague-otp-form').addEventListener('submit', handleColleagueOtpSubmit);
   $('btn-back-to-email').addEventListener('click', () => {
@@ -1344,7 +1369,7 @@ function bindEvents() {
     renderColleagueView();
   });
 
-  // Formulário RSVP do Colega
+  // Formulário RSVP do Colaborador
   $('rsvp-attendance-yes').addEventListener('change', syncColleagueFormVisibility);
   $('rsvp-attendance-no').addEventListener('change', syncColleagueFormVisibility);
   $('companion-count-0').addEventListener('change', syncColleagueFormVisibility);
@@ -1386,12 +1411,14 @@ function bindEvents() {
     }
     organizerUnlocked = true;
     $('organizer-pin-input').value = '';
+    renderDashboard();
     renderOrganizerView();
     showToast('Modo Organizador desbloqueado!', 'success');
   });
 
   $('btn-lock-organizer').addEventListener('click', () => {
     organizerUnlocked = false;
+    renderDashboard();
     renderOrganizerView();
     showToast('Modo Organizador bloqueado.', 'info');
   });

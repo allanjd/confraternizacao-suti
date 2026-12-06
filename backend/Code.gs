@@ -119,8 +119,8 @@ function ensureSheets_() {
       rows.push([
         i,
         'FESTA' + pad,
-        'Colega SUTI ' + pad,
-        'colega' + pad + '@suti.gov.br',
+        'Colaborador SUTI ' + pad,
+        'colaborador' + pad + '@suti.gov.br',
         'sem_resposta',
         false,
         '',
@@ -278,7 +278,7 @@ function handleRequestOtp_(rawEmail) {
     }
   }
   if (!found) {
-    return { ok: false, error: 'E-mail institucional não encontrado na lista oficial dos 28 colegas.' };
+    return { ok: false, error: 'E-mail institucional não encontrado na lista oficial dos 28 colaboradores.' };
   }
 
   var code = String(Math.floor(100000 + Math.random() * 900000));
@@ -446,7 +446,7 @@ function handleOrganizerAction_(payload) {
         break;
       }
     }
-    if (idx === -1) return { ok: false, error: 'Colega não encontrado.' };
+    if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
 
     var targetPaid = Boolean(data.markAsPaid);
     var occ = computeOccupancy_(state.colleagues);
@@ -463,7 +463,7 @@ function handleOrganizerAction_(payload) {
   if (sub === 'updateDirectory') {
     var updates = data.updates || [];
     if (updates.length !== COLLEAGUE_COUNT) {
-      return { ok: false, error: 'A lista deve conter exatamente 28 colegas.' };
+      return { ok: false, error: 'A lista deve conter exatamente 28 colaboradores.' };
     }
     for (var j = 0; j < COLLEAGUE_COUNT; j++) {
       state.colleagues[j].name = String(updates[j].name || '').trim();
@@ -486,7 +486,7 @@ function handleOrganizerAction_(payload) {
         break;
       }
     }
-    if (cIdx === -1) return { ok: false, error: 'Colega não encontrado.' };
+    if (cIdx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
     var cur = state.colleagues[cIdx];
     var occNow = computeOccupancy_(state.colleagues);
     if (cur.attendance === 'nao_vou' && data.attendance !== 'nao_vou' && occNow.occupied >= MAX_CAPACITY) {

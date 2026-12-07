@@ -977,6 +977,60 @@
     </div>
   </div>
 
+  <!-- Modal: Confirmação e Carregamento de Finalização -->
+  <div
+    class="modal-backdrop is-hidden"
+    id="finalize-confirm-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="finalize-modal-title"
+  >
+    <div class="modal-dialog modal-confirm">
+      <div id="finalize-modal-confirm-view">
+        <div class="modal-header">
+          <div class="modal-title-with-icon">
+            <span class="modal-icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <polyline points="9 12 11 14 15 10"/>
+              </svg>
+            </span>
+            <h3 id="finalize-modal-title">Finalizar sua resposta?</h3>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-finalize-modal" aria-label="Fechar modal">&times;</button>
+        </div>
+
+        <div class="modal-body form-stack">
+          <p class="finalize-modal-lead">
+            Confira abaixo o resumo da sua confirmação antes de travar sua resposta:
+          </p>
+
+          <dl class="finalize-modal-summary" id="finalize-modal-summary"></dl>
+
+          <div class="alert alert-info" id="finalize-modal-note">
+            Após finalizar, você não poderá mais editar os dados por aqui. Caso precise alterar algo depois, entre em contato com a organização.
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-finalize-modal">
+            Voltar e revisar
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-confirm-finalize-modal">
+            Confirmar e Finalizar
+          </button>
+        </div>
+      </div>
+
+      <div id="finalize-modal-loading-view" class="finalize-loading-view is-hidden" role="status" aria-live="polite">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h3 id="finalize-loading-title">Finalizando sua resposta...</h3>
+        <p id="finalize-loading-subtitle">Atualizando sua confirmação na planilha Google Sheets...</p>
+        <span class="finalize-loading-hint">Aguarde um instante, não feche esta janela.</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Container de Notificações (Toasts) -->
   <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
 

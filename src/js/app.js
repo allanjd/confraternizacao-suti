@@ -64,6 +64,7 @@ let latestAutoSaveSeq = 0;
 let remoteWriteQueue = Promise.resolve();
 let initialRemoteSyncPromise = null;
 let formHasPendingInteraction = false;
+let finalizeModalBusy = false;
 
 // ---------------------------------------------------------------------------
 // Utilitários de DOM e Formatação
@@ -1112,11 +1113,108 @@ async function handleColleagueOtpSubmit(event) {
   showToast('E-mail institucional autenticado com sucesso!', 'success');
 }
 
+function getCurrentColleagueDraftPayload(receiptOverride = undefined) {
+  const attendance = $('rsvp-attendance-yes').checked
+    ? ATTENDANCE.YES
+    : $('rsvp-attendance-no').checked
+      ? ATTENDANCE.NO
+      : ATTENDANCE.UNANSWERED;
+
+  const hasCompanion = attendance === ATTENDANCE.YES && $('companion-count-1').checked;
+  const companionName = hasCompanion ? $('companion-name-input').value.trim() : '';
+  const receiptToSend = receiptOverride !== undefined ? receiptOverride : draftReceipt;
+
+  return {
+    attendance,
+    hasCompanion,
+    companionName,
+    receipt: hasCompanion ? receiptToSend : null,
+  };
+}
+
+function doesDraftDifferFromColleague(colleague, payload) {
+  if (!colleague) return true;
+  if (colleague.attendance !== payload.attendance) return true;
+  if (Boolean(colleague.hasCompanion) !== Boolean(payload.hasCompanion)) return true;
+  if (payload.hasCompanion) {
+    if ((colleague.companionName || '').trim() !== (payload.companionName || '').trim()) return true;
+    const savedKey = colleague.receipt
+      ? `${colleague.receipt.name || ''}|${colleague.receipt.uploadedAt || ''}|${colleague.receipt.driveUrl || ''}`
+      : '';
+    const draftKey = payload.receipt
+      ? `${payload.receipt.name || ''}|${payload.receipt.uploadedAt || ''}|${payload.receipt.driveUrl || ''}`
+      : '';
+    if (savedKey !== draftKey) return true;
+  }
+  return false;
+}
+
+function openFinalizeConfirmModal(colleaguePreview, companionStatus) {
+  finalizeModalBusy = false;
+
+  const attendanceBadge =
+    colleaguePreview.attendance === ATTENDANCE.YES
+      ? '<span class="status-badge badge-green">Sim, eu vou! (isento)</span>'
+      : '<span class="status-badge badge-red">Não vou (vaga liberada)</span>';
+
+  const companionHtml = colleaguePreview.hasCompanion
+    ? `${escapeHtml(colleaguePreview.companionName || 'Acompanhante')} ${getCompanionBadgeHtml(companionStatus)}`
+    : 'Sem acompanhante';
+
+  $('finalize-modal-summary').innerHTML = `
+    <div class="finalize-modal-summary-row">
+      <dt>Colaborador</dt>
+      <dd>${escapeHtml(colleaguePreview.name)}</dd>
+    </div>
+    <div class="finalize-modal-summary-row">
+      <dt>Presença</dt>
+      <dd>${attendanceBadge}</dd>
+    </div>
+    <div class="finalize-modal-summary-row">
+      <dt>Acompanhante</dt>
+      <dd>${companionHtml}</dd>
+    </div>
+  `;
+
+  const contact = appState.config.organizerContact || 'Organização da Equipe SUTI';
+  $('finalize-modal-note').textContent =
+    colleaguePreview.attendance === ATTENDANCE.YES
+      ? `Após finalizar, seus dados não poderão mais ser editados por aqui (caso precise alterar algo, procure ${contact}). Se mudar de ideia e não puder ir, você ainda poderá desistir pela tela final para liberar sua vaga.`
+      : `Após finalizar, sua vaga ficará liberada imediatamente e não poderá mais ser reaberta por aqui. Caso precise reverter, procure ${contact}.`;
+
+  $('finalize-modal-confirm-view').classList.remove('is-hidden');
+  $('finalize-modal-loading-view').classList.add('is-hidden');
+  $('finalize-confirm-modal').classList.remove('is-hidden');
+  document.body.classList.add('modal-open');
+  $('btn-confirm-finalize-modal').focus();
+}
+
+function setFinalizeModalLoading(title, subtitle) {
+  finalizeModalBusy = true;
+  $('finalize-loading-title').textContent = title;
+  $('finalize-loading-subtitle').textContent = subtitle;
+  $('finalize-modal-confirm-view').classList.add('is-hidden');
+  $('finalize-modal-loading-view').classList.remove('is-hidden');
+  $('finalize-confirm-modal').classList.remove('is-hidden');
+  document.body.classList.add('modal-open');
+}
+
+function closeFinalizeConfirmModal(force = false) {
+  if (finalizeModalBusy && !force) return;
+  finalizeModalBusy = false;
+  $('finalize-confirm-modal').classList.add('is-hidden');
+  $('finalize-modal-confirm-view').classList.remove('is-hidden');
+  $('finalize-modal-loading-view').classList.add('is-hidden');
+  document.body.classList.remove('modal-open');
+}
+
 /**
- * Botão "Finalizar Resposta": valida tudo, pede confirmação e trava a resposta permanentemente.
+ * Botão "Finalizar Resposta": valida instantaneamente no cliente e abre imediatamente
+ * o modal de confirmação bloqueando a tela toda (sem atraso de rede antes da confirmação).
  */
-async function handleFinalizeRsvp(event) {
+function handleFinalizeRsvp(event) {
   event.preventDefault();
+  if (finalizeModalBusy) return;
   setAlert($('colleague-rsvp-error'), '');
 
   if (companionNameDebounceTimer) {
@@ -1124,66 +1222,143 @@ async function handleFinalizeRsvp(event) {
     companionNameDebounceTimer = null;
   }
 
-  // Garante que o texto digitado no nome do acompanhante esteja salvo antes de validar
-  const syncRes = await autoSaveColleagueDraft({ silentToast: true });
-  if (syncRes && syncRes.ok === false && syncRes.error) return;
-
   const colleague = getActiveColleague();
-  if (!colleague) return;
+  if (!colleague || colleague.finalized) return;
 
-  // Pré-validação antes da janela de confirmação
-  const previewResult = finalizeColleagueRsvp(appState, colleague.id);
-  if (!previewResult.ok) {
-    setAlert($('colleague-rsvp-error'), previewResult.error);
+  // Pré-validação instantânea usando os valores atuais do formulário (sem aguardar rede)
+  const draftPayload = getCurrentColleagueDraftPayload();
+  const draftCheck = updateColleagueRsvp(appState, colleague.id, draftPayload, {
+    autoSave: true,
+    isOrganizer: false,
+  });
+  if (!draftCheck.ok) {
+    setAlert($('colleague-rsvp-error'), draftCheck.error);
+    showToast(draftCheck.error, 'danger');
     return;
   }
 
-  const confirmed = window.confirm(
-    'Deseja finalizar sua resposta agora?\n\nApós finalizar, você não poderá mais editar por aqui. Caso precise alterar algo depois, deverá entrar em contato com a organização.'
+  const finalizeCheck = finalizeColleagueRsvp(draftCheck.state, colleague.id);
+  if (!finalizeCheck.ok) {
+    setAlert($('colleague-rsvp-error'), finalizeCheck.error);
+    showToast(finalizeCheck.error, 'danger');
+    return;
+  }
+
+  openFinalizeConfirmModal(draftCheck.colleague, draftCheck.companionStatus);
+}
+
+/**
+ * Executado ao confirmar no modal: mantém a tela toda bloqueada com indicador de carregamento
+ * até sincronizar quaisquer alterações pendentes e finalizar na planilha Google Sheets.
+ */
+async function executeFinalizeRsvp() {
+  if (finalizeModalBusy) return;
+
+  const initialColleague = getActiveColleague();
+  if (!initialColleague) {
+    closeFinalizeConfirmModal(true);
+    return;
+  }
+
+  const btn = $('btn-finalize-rsvp');
+  if (btn) btn.disabled = true;
+
+  setFinalizeModalLoading(
+    'Finalizando sua resposta...',
+    hasRemoteBackend()
+      ? 'Sincronizando e atualizando sua confirmação na planilha...'
+      : 'Confirmando e travando sua resposta...'
   );
-  if (!confirmed) return;
 
-  if (hasRemoteBackend()) {
-    const btn = $('btn-finalize-rsvp');
-    btn.disabled = true;
-    btn.textContent = 'Finalizando...';
-    const remoteRes = await finalizeRemoteRsvp(appState.config.backendUrl, {
-      email: colleague.email,
-      sessionToken: colleagueSession?.token || null,
-    });
-    btn.disabled = false;
-    btn.textContent = 'Finalizar Resposta';
+  try {
+    // Aguarda qualquer gravação de auto-save que já esteja em voo
+    await remoteWriteQueue.catch(() => {});
 
-    if (!remoteRes.ok) {
-      const errMsg = remoteRes.error || 'Erro ao finalizar no servidor.';
-      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
-        setAlert($('colleague-rsvp-error'), errMsg);
-        showToast(errMsg, 'danger');
-      }
+    const currentAfterQueue = getActiveColleague();
+    if (!currentAfterQueue) {
+      closeFinalizeConfirmModal(true);
       return;
     }
 
-    let committed = false;
-    if (remoteRes.state) {
-      const validated = validateAndNormalizeImportedState(remoteRes.state);
-      if (validated.ok) {
-        committed = commitState({
-          ...validated.state,
-          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
-        });
+    // Só dispara um novo auto-save se o formulário divergir do último estado salvo
+    const currentPayload = getCurrentColleagueDraftPayload();
+    if (doesDraftDifferFromColleague(currentAfterQueue, currentPayload)) {
+      setFinalizeModalLoading(
+        'Salvando alterações...',
+        'Enviando seus dados preenchidos para a planilha antes de finalizar...'
+      );
+      const syncRes = await autoSaveColleagueDraft({ silentToast: true });
+      if (syncRes && syncRes.ok === false) {
+        closeFinalizeConfirmModal(true);
+        return;
       }
     }
-    if (!committed) {
-      commitState(previewResult.state);
-    }
-  } else {
-    if (!commitState(previewResult.state)) return;
-  }
 
-  showToast(
-    'Resposta finalizada com sucesso! Você pode voltar aqui sempre que quiser para consultar sua confirmação.',
-    'success'
-  );
+    const colleague = getActiveColleague();
+    if (!colleague) {
+      closeFinalizeConfirmModal(true);
+      return;
+    }
+
+    const previewResult = finalizeColleagueRsvp(appState, colleague.id);
+    if (!previewResult.ok) {
+      closeFinalizeConfirmModal(true);
+      setAlert($('colleague-rsvp-error'), previewResult.error);
+      showToast(previewResult.error, 'danger');
+      return;
+    }
+
+    if (hasRemoteBackend()) {
+      setFinalizeModalLoading(
+        'Finalizando sua resposta...',
+        'Atualizando sua situação na planilha Google Sheets...'
+      );
+      const remoteRes = await finalizeRemoteRsvp(appState.config.backendUrl, {
+        email: colleague.email,
+        sessionToken: colleagueSession?.token || null,
+      });
+
+      if (!remoteRes.ok) {
+        closeFinalizeConfirmModal(true);
+        const errMsg = remoteRes.error || 'Erro ao finalizar no servidor.';
+        if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+          setAlert($('colleague-rsvp-error'), errMsg);
+          showToast(errMsg, 'danger');
+        }
+        return;
+      }
+
+      let committed = false;
+      if (remoteRes.state) {
+        const validated = validateAndNormalizeImportedState(remoteRes.state);
+        if (validated.ok) {
+          committed = commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+      if (!committed) {
+        commitState(previewResult.state);
+      }
+    } else {
+      if (!commitState(previewResult.state)) {
+        closeFinalizeConfirmModal(true);
+        return;
+      }
+    }
+
+    closeFinalizeConfirmModal(true);
+    showToast(
+      'Resposta finalizada com sucesso! Você pode voltar aqui sempre que quiser para consultar sua confirmação.',
+      'success'
+    );
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Finalizar Resposta';
+    }
+  }
 }
 
 async function handleCopyPixCode() {
@@ -2150,8 +2325,16 @@ function bindEvents() {
     }
   });
 
+  $('btn-close-finalize-modal').addEventListener('click', () => closeFinalizeConfirmModal());
+  $('btn-cancel-finalize-modal').addEventListener('click', () => closeFinalizeConfirmModal());
+  $('btn-confirm-finalize-modal').addEventListener('click', executeFinalizeRsvp);
+  $('finalize-confirm-modal').addEventListener('click', (e) => {
+    if (e.target === $('finalize-confirm-modal')) closeFinalizeConfirmModal();
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeFinalizeConfirmModal();
       closeReceiptModal();
       closeEditGuestModal();
       closeCancelCompanionModal();

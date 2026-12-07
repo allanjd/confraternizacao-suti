@@ -21,6 +21,7 @@ import {
   updateColleagueRsvp,
   updateColleaguesDirectory,
   validateAndNormalizeImportedState,
+  withdrawColleagueAttendance,
 } from '../src/js/business.js';
 
 const FAKE_RECEIPT = {
@@ -283,6 +284,47 @@ test('Após cancelamento pelo organizador, colaborador pode enviar novo comprova
   assert.equal(replaced.colleague.companionCancelled, false);
   assert.equal(replaced.colleague.finalized, true);
   assert.equal(replaced.metrics.vagasLivresAcompanhantes, 6);
+});
+
+test('Colaborador pode desistir de ir ("Não vou") mesmo após confirmar e finalizar, liberando sua vaga imediatamente', () => {
+  let state = createInitialState();
+
+  // Caso 1: Colaborador #1 confirma sozinho e finaliza -> depois desiste -> libera +1 vaga (7 -> 8)
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+  state = finalizeColleagueRsvp(state, 1).state;
+  assert.equal(computeDashboardMetrics(state.colleagues).vagasLivresAcompanhantes, 7);
+
+  const w1 = withdrawColleagueAttendance(state, 1);
+  assert.equal(w1.ok, true);
+  assert.equal(w1.releasedSpots, 1);
+  assert.equal(w1.colleague.attendance, ATTENDANCE.NO);
+  assert.equal(w1.colleague.finalized, true);
+  assert.equal(w1.metrics.vagasLivresAcompanhantes, 8);
+  assert.equal(w1.metrics.pessoasConfirmadas, 0);
+  state = w1.state;
+
+  // Caso 2: Colaborador #2 confirma com acompanhante pago e finaliza -> vagas = 7 -> desiste -> libera +2 vagas (7 -> 9)
+  state = updateColleagueRsvp(
+    state,
+    2,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Maria Souza', receipt: FAKE_RECEIPT },
+    { autoSave: true }
+  ).state;
+  state = finalizeColleagueRsvp(state, 2).state;
+  assert.equal(computeDashboardMetrics(state.colleagues).vagasLivresAcompanhantes, 7);
+
+  const w2 = withdrawColleagueAttendance(state, 2);
+  assert.equal(w2.ok, true);
+  assert.equal(w2.releasedSpots, 2);
+  assert.equal(w2.colleague.attendance, ATTENDANCE.NO);
+  assert.equal(w2.colleague.hasCompanion, false);
+  assert.equal(w2.colleague.companionPaid, false);
+  assert.equal(w2.metrics.vagasLivresAcompanhantes, 9);
 });
 
 test('Gerador de e-mails monta mensagens corretas para confirmação e cancelamento com motivo', () => {

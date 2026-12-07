@@ -59,6 +59,10 @@ function doPost(e) {
       return jsonResponse(handleReplaceReceipt_(payload));
     }
 
+    if (action === 'withdrawAttendance') {
+      return jsonResponse(handleWithdrawAttendance_(payload));
+    }
+
     if (action === 'organizerAction') {
       return jsonResponse(handleOrganizerAction_(payload));
     }
@@ -651,6 +655,48 @@ function handleReplaceReceipt_(payload) {
 
   writeColleaguesToSheet_(state.colleagues);
   return { ok: true, justConfirmedCompanion: canConfirmNow, state: readStateFromSpreadsheet_() };
+}
+
+// ---------------------------------------------------------------------------
+// Desistência do Colaborador (mesmo após Finalizar — libera a vaga imediatamente)
+// ---------------------------------------------------------------------------
+function handleWithdrawAttendance_(payload) {
+  var state = readStateFromSpreadsheet_();
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var idx = -1;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var c = state.colleagues[idx];
+  if (c.attendance === 'nao_vou') {
+    return { ok: false, error: 'Sua desistência já está registrada.' };
+  }
+
+  var now = new Date().toISOString();
+  c.attendance = 'nao_vou';
+  c.hasCompanion = false;
+  c.companionName = '';
+  c.companionPaid = false;
+  c.companionCancelled = false;
+  c.companionCancelReason = '';
+  c.companionRequestedAt = null;
+  c.receipt = null;
+  c.finalized = true;
+  c.finalizedAt = c.finalizedAt || now;
+  c.updatedAt = now;
+
+  writeColleaguesToSheet_(state.colleagues);
+  return { ok: true, state: readStateFromSpreadsheet_() };
 }
 
 // ---------------------------------------------------------------------------

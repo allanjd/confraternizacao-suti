@@ -183,6 +183,13 @@ export async function replaceRemoteReceipt(backendUrl, { email, sessionToken, re
 }
 
 /**
+ * Registra desistência ("Não vou") do colaborador no backend GAS, mesmo após finalizar, liberando sua vaga.
+ */
+export async function withdrawRemoteAttendance(backendUrl, { email, sessionToken }) {
+  return callGasBackend(backendUrl, 'withdrawAttendance', { email, sessionToken });
+}
+
+/**
  * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
  */
 export async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {

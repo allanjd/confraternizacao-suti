@@ -26,6 +26,7 @@ import {
   updateColleagueRsvp,
   updateColleaguesDirectory,
   validateAndNormalizeImportedState,
+  withdrawColleagueAttendance,
 } from './business.js';
 import { generatePixBrCode, normalizePixText, validatePixBrCode } from './pix.js';
 import { renderQrSvg } from './qr.js';
@@ -42,6 +43,7 @@ import {
   saveLocalState,
   submitRemoteRsvp,
   verifyEmailOtp,
+  withdrawRemoteAttendance,
 } from './storage.js';
 
 // ---------------------------------------------------------------------------
@@ -422,9 +424,9 @@ function renderColleagueView() {
   finalizedCard.classList.add('is-hidden');
   rsvpForm.classList.remove('is-hidden');
 
-  // Trava opções que tentariam desfazer vaga de acompanhante já bloqueada
+  // Trava opções que tentariam remover apenas o acompanhante já bloqueado (mas permite desistência total)
   const companionLocked = Boolean(colleague.hasCompanion && colleague.companionPaid);
-  $('rsvp-attendance-no').disabled = companionLocked;
+  $('rsvp-attendance-no').disabled = false;
   $('companion-count-0').disabled = companionLocked;
   $('btn-remove-my-receipt').classList.toggle('is-hidden', companionLocked);
   $('receipt-status-chip').textContent = companionLocked
@@ -445,13 +447,16 @@ function renderColleagueView() {
 }
 
 function renderFinalizedSummaryCard(colleague, compStatus, contact) {
-  $('finalized-contact-hint').textContent = `Caso queira alterar alguma informação ou cancelar, entre em contato com ${contact}.`;
+  $('finalized-contact-hint').textContent =
+    colleague.attendance === ATTENDANCE.YES
+      ? `Caso precise alterar dados ou acompanhante, entre em contato com ${contact}. Se não puder mais ir, você pode desistir abaixo para liberar sua vaga.`
+      : `Sua desistência foi registrada e sua vaga já está disponível. Caso queira reverter, entre em contato com ${contact}.`;
 
   const attendanceLabel =
     colleague.attendance === ATTENDANCE.YES
       ? 'Sim, eu vou! (isento)'
       : colleague.attendance === ATTENDANCE.NO
-        ? 'Não vou'
+        ? 'Não vou (vaga liberada)'
         : 'Sem resposta';
 
   const companionLabel = colleague.hasCompanion
@@ -492,12 +497,24 @@ function renderFinalizedSummaryCard(colleague, compStatus, contact) {
       '<button type="button" class="btn btn-outline btn-sm" id="btn-finalized-view-receipt">Visualizar Comprovante</button>'
     );
   }
+  if (colleague.attendance === ATTENDANCE.YES) {
+    buttons.push(
+      '<button type="button" class="btn btn-danger-outline btn-sm" id="btn-withdraw-attendance">Desistir de ir (liberar minha vaga)</button>'
+    );
+  }
   actionsEl.innerHTML = buttons.join('');
 
   const viewBtn = $('btn-finalized-view-receipt');
   if (viewBtn) {
     viewBtn.addEventListener('click', () => {
       openReceiptModal(colleague.receipt, `${colleague.name} (${colleague.txId})`);
+    });
+  }
+
+  const withdrawBtn = $('btn-withdraw-attendance');
+  if (withdrawBtn) {
+    withdrawBtn.addEventListener('click', () => {
+      handleWithdrawAttendance();
     });
   }
 }
@@ -823,6 +840,66 @@ async function handleReplaceCancelledReceipt(file) {
       'warning'
     );
   }
+}
+
+/**
+ * Permite ao colaborador desistir de comparecer ("Não vou"), mesmo após confirmar/finalizar,
+ * liberando imediatamente sua vaga (e a do acompanhante, se houver).
+ */
+async function handleWithdrawAttendance() {
+  const colleague = getActiveColleague();
+  if (!colleague || colleague.attendance === ATTENDANCE.NO) return;
+
+  const hasPaidCompanion = Boolean(colleague.hasCompanion && colleague.companionPaid);
+  const contact = appState.config.organizerContact || 'Organização da Equipe SUTI';
+  const confirmMessage = hasPaidCompanion
+    ? `Tem certeza que deseja desistir de ir à confraternização?\n\nSua vaga e a vaga do seu acompanhante (${colleague.companionName || 'Acompanhante'}) serão liberadas imediatamente (+2 vagas). Entre em contato com ${contact} para tratar o estorno do Pix de R$ 45,00.`
+    : 'Tem certeza que deseja desistir de ir à confraternização?\n\nSua vaga será liberada imediatamente (+1 vaga disponível) e essa alteração não poderá ser desfeita por aqui.';
+
+  if (!window.confirm(confirmMessage)) {
+    populateColleagueFormFromState(colleague);
+    return;
+  }
+
+  const localRes = withdrawColleagueAttendance(appState, colleague.id);
+  if (!localRes.ok) {
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    showToast('Registrando desistência...', 'info');
+    const remoteRes = await withdrawRemoteAttendance(appState.config.backendUrl, {
+      email: colleague.email,
+      sessionToken: colleagueSession?.token || null,
+    });
+    if (!remoteRes.ok) {
+      showToast(remoteRes.error || 'Erro ao registrar desistência no servidor.', 'danger');
+      populateColleagueFormFromState(colleague);
+      return;
+    }
+    if (remoteRes.state) {
+      const validated = validateAndNormalizeImportedState(remoteRes.state);
+      if (validated.ok) {
+        commitState({
+          ...validated.state,
+          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+        });
+      }
+    } else {
+      commitState(localRes.state);
+    }
+  } else {
+    if (!commitState(localRes.state)) return;
+  }
+
+  draftReceipt = null;
+  showToast(
+    localRes.releasedSpots === 2
+      ? 'Desistência registrada. Sua vaga e a do acompanhante foram liberadas (+2 vagas). Procure a organização para o estorno do Pix.'
+      : 'Desistência registrada. Sua vaga foi liberada imediatamente (+1 vaga disponível).',
+    'warning'
+  );
 }
 
 function readFileAsDataUrl(file) {
@@ -1725,6 +1802,11 @@ function bindEvents() {
     autoSaveColleagueDraft({ silentToast: false });
   });
   $('rsvp-attendance-no').addEventListener('change', () => {
+    const colleague = getActiveColleague();
+    if (colleague?.hasCompanion && colleague?.companionPaid) {
+      handleWithdrawAttendance();
+      return;
+    }
     syncColleagueFormVisibility();
     autoSaveColleagueDraft({ silentToast: false });
   });

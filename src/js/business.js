@@ -442,6 +442,60 @@ export function setColleagueFinalizedStatus(state, colleagueId, finalized) {
 }
 
 /**
+ * Permite que um colaborador que confirmou presença ("Vou") desista de ir ("Não vou"),
+ * mesmo após já ter finalizado sua resposta, liberando imediatamente sua vaga (e a do acompanhante, se houver).
+ *
+ * @param {object} state
+ * @param {number} colleagueId
+ */
+export function withdrawColleagueAttendance(state, colleagueId) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const current = state.colleagues[idx];
+  if (current.attendance === ATTENDANCE.NO) {
+    return { ok: false, error: 'Sua desistência já está registrada.' };
+  }
+
+  const hadPaidCompanion = Boolean(
+    current.attendance === ATTENDANCE.YES && current.hasCompanion && current.companionPaid
+  );
+  const now = new Date().toISOString();
+
+  const updatedColleague = {
+    ...current,
+    attendance: ATTENDANCE.NO,
+    hasCompanion: false,
+    companionName: '',
+    companionPaid: false,
+    companionCancelled: false,
+    companionCancelReason: '',
+    companionRequestedAt: null,
+    receipt: null,
+    finalized: true,
+    finalizedAt: current.finalizedAt || now,
+    updatedAt: now,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
+    },
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    releasedSpots: hadPaidCompanion ? 2 : 1,
+  };
+}
+
+/**
  * Permite que um colaborador cuja vaga de acompanhante foi cancelada pela organização
  * envie um novo comprovante (substituindo o anterior), mesmo que já tenha finalizado.
  * - Se houver vaga livre, reconfirma e bloqueia a vaga imediatamente.

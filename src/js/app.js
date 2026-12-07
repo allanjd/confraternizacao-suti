@@ -1301,6 +1301,20 @@ function populateSettingsForms() {
 
   $('cfg-backend-url').value = cfg.backendUrl || '';
   $('cfg-require-otp').checked = Boolean(cfg.requireEmailOtp);
+  updateShareLinkPreview();
+}
+
+function updateShareLinkPreview() {
+  const url = $('cfg-backend-url').value.trim();
+  const box = $('cfg-share-link-box');
+  if (!url) {
+    box.classList.add('is-hidden');
+    $('cfg-share-link-output').value = '';
+    return;
+  }
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  $('cfg-share-link-output').value = `${baseUrl}?api=${encodeURIComponent(url)}`;
+  box.classList.remove('is-hidden');
 }
 
 function updatePixSettingsLivePreview() {
@@ -1806,8 +1820,20 @@ function bindEvents() {
   $('cfg-pix-city').addEventListener('input', updatePixSettingsLivePreview);
   $('org-pix-settings-form').addEventListener('submit', handleSavePixSettings);
   $('org-event-settings-form').addEventListener('submit', handleSaveEventSettings);
+  $('cfg-backend-url').addEventListener('input', updateShareLinkPreview);
   $('org-backend-settings-form').addEventListener('submit', handleSaveBackendSettings);
   $('btn-sync-from-backend').addEventListener('click', () => syncFromRemoteIfConfigured(false));
+  $('btn-copy-share-link').addEventListener('click', async () => {
+    const link = $('cfg-share-link-output').value;
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      $('cfg-share-link-output').select();
+      document.execCommand('copy');
+    }
+    showToast('Link da festa copiado! Pode enviar para os 28 colaboradores.', 'success');
+  });
 
   // Exportação / Importação / Reset
   $('btn-export-csv').addEventListener('click', handleExportCsv);

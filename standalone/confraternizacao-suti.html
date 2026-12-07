@@ -2678,6 +2678,16 @@ textarea {
                   Sincronizar da Planilha Agora
                 </button>
               </div>
+
+              <div class="form-group is-hidden" id="cfg-share-link-box" style="margin-top: 6px; padding-top: 14px; border-top: 1px dashed var(--border-strong);">
+                <label for="cfg-share-link-output">Link pronto para enviar aos 28 colaboradores (já conectado à sua planilha)</label>
+                <input type="text" id="cfg-share-link-output" readonly />
+                <div class="btn-row" style="margin-top: 4px;">
+                  <button type="button" class="btn btn-success btn-sm" id="btn-copy-share-link">
+                    Copiar Link da Festa
+                  </button>
+                </div>
+              </div>
             </form>
           </div>
         </div>
@@ -4533,13 +4543,39 @@ const LEGACY_PLACEHOLDER_DATE = 'Sexta-feira, 18 de Dezembro · 19h00';
 const LEGACY_PLACEHOLDER_LOCATION = 'Espaço de Eventos · Cuiabá - MT';
 
 /**
+ * Extrai a URL do Google Apps Script passada via parâmetro ?api=... no link compartilhado.
+ * Aceita apenas URLs HTTPS do Google Apps Script (script.google.com).
+ * @returns {string}
+ */
+function getBackendUrlFromQuery() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const api = String(params.get('api') || '').trim();
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(api)) {
+      return api;
+    }
+  } catch {
+    // Ignora ambiente sem window.location
+  }
+  return '';
+}
+
+/**
  * Carrega o estado salvo no localStorage ou cria o estado inicial limpo.
  * @returns {object}
  */
 function loadLocalState() {
+  const queryBackendUrl = getBackendUrlFromQuery();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
+    if (!raw) {
+      const fresh = createInitialState();
+      if (queryBackendUrl) {
+        fresh.config.backendUrl = queryBackendUrl;
+        saveLocalState(fresh);
+      }
+      return fresh;
+    }
     const parsed = JSON.parse(raw);
     const validated = validateAndNormalizeImportedState(parsed);
     if (validated.ok) {
@@ -4553,6 +4589,10 @@ function loadLocalState() {
         state.config.eventLocation = DEFAULT_CONFIG.eventLocation;
         migrated = true;
       }
+      if (queryBackendUrl && state.config.backendUrl !== queryBackendUrl) {
+        state.config.backendUrl = queryBackendUrl;
+        migrated = true;
+      }
       if (migrated) {
         saveLocalState(state);
       }
@@ -4561,7 +4601,9 @@ function loadLocalState() {
   } catch (err) {
     console.warn('Falha ao ler localStorage, restaurando estado inicial:', err);
   }
-  return createInitialState();
+  const fallback = createInitialState();
+  if (queryBackendUrl) fallback.config.backendUrl = queryBackendUrl;
+  return fallback;
 }
 
 /**
@@ -5961,6 +6003,20 @@ function populateSettingsForms() {
 
   $('cfg-backend-url').value = cfg.backendUrl || '';
   $('cfg-require-otp').checked = Boolean(cfg.requireEmailOtp);
+  updateShareLinkPreview();
+}
+
+function updateShareLinkPreview() {
+  const url = $('cfg-backend-url').value.trim();
+  const box = $('cfg-share-link-box');
+  if (!url) {
+    box.classList.add('is-hidden');
+    $('cfg-share-link-output').value = '';
+    return;
+  }
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  $('cfg-share-link-output').value = `${baseUrl}?api=${encodeURIComponent(url)}`;
+  box.classList.remove('is-hidden');
 }
 
 function updatePixSettingsLivePreview() {
@@ -6466,8 +6522,20 @@ function bindEvents() {
   $('cfg-pix-city').addEventListener('input', updatePixSettingsLivePreview);
   $('org-pix-settings-form').addEventListener('submit', handleSavePixSettings);
   $('org-event-settings-form').addEventListener('submit', handleSaveEventSettings);
+  $('cfg-backend-url').addEventListener('input', updateShareLinkPreview);
   $('org-backend-settings-form').addEventListener('submit', handleSaveBackendSettings);
   $('btn-sync-from-backend').addEventListener('click', () => syncFromRemoteIfConfigured(false));
+  $('btn-copy-share-link').addEventListener('click', async () => {
+    const link = $('cfg-share-link-output').value;
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      $('cfg-share-link-output').select();
+      document.execCommand('copy');
+    }
+    showToast('Link da festa copiado! Pode enviar para os 28 colaboradores.', 'success');
+  });
 
   // Exportação / Importação / Reset
   $('btn-export-csv').addEventListener('click', handleExportCsv);

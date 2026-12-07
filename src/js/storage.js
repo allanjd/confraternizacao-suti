@@ -11,13 +11,39 @@ const LEGACY_PLACEHOLDER_DATE = 'Sexta-feira, 18 de Dezembro · 19h00';
 const LEGACY_PLACEHOLDER_LOCATION = 'Espaço de Eventos · Cuiabá - MT';
 
 /**
+ * Extrai a URL do Google Apps Script passada via parâmetro ?api=... no link compartilhado.
+ * Aceita apenas URLs HTTPS do Google Apps Script (script.google.com).
+ * @returns {string}
+ */
+export function getBackendUrlFromQuery() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const api = String(params.get('api') || '').trim();
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(api)) {
+      return api;
+    }
+  } catch {
+    // Ignora ambiente sem window.location
+  }
+  return '';
+}
+
+/**
  * Carrega o estado salvo no localStorage ou cria o estado inicial limpo.
  * @returns {object}
  */
 export function loadLocalState() {
+  const queryBackendUrl = getBackendUrlFromQuery();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
+    if (!raw) {
+      const fresh = createInitialState();
+      if (queryBackendUrl) {
+        fresh.config.backendUrl = queryBackendUrl;
+        saveLocalState(fresh);
+      }
+      return fresh;
+    }
     const parsed = JSON.parse(raw);
     const validated = validateAndNormalizeImportedState(parsed);
     if (validated.ok) {
@@ -31,6 +57,10 @@ export function loadLocalState() {
         state.config.eventLocation = DEFAULT_CONFIG.eventLocation;
         migrated = true;
       }
+      if (queryBackendUrl && state.config.backendUrl !== queryBackendUrl) {
+        state.config.backendUrl = queryBackendUrl;
+        migrated = true;
+      }
       if (migrated) {
         saveLocalState(state);
       }
@@ -39,7 +69,9 @@ export function loadLocalState() {
   } catch (err) {
     console.warn('Falha ao ler localStorage, restaurando estado inicial:', err);
   }
-  return createInitialState();
+  const fallback = createInitialState();
+  if (queryBackendUrl) fallback.config.backendUrl = queryBackendUrl;
+  return fallback;
 }
 
 /**

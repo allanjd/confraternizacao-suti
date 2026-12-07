@@ -11,39 +11,13 @@ const LEGACY_PLACEHOLDER_DATE = 'Sexta-feira, 18 de Dezembro · 19h00';
 const LEGACY_PLACEHOLDER_LOCATION = 'Espaço de Eventos · Cuiabá - MT';
 
 /**
- * Extrai a URL do Google Apps Script passada via parâmetro ?api=... no link compartilhado.
- * Aceita apenas URLs HTTPS do Google Apps Script (script.google.com).
- * @returns {string}
- */
-export function getBackendUrlFromQuery() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const api = String(params.get('api') || '').trim();
-    if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(api)) {
-      return api;
-    }
-  } catch {
-    // Ignora ambiente sem window.location
-  }
-  return '';
-}
-
-/**
  * Carrega o estado salvo no localStorage ou cria o estado inicial limpo.
  * @returns {object}
  */
 export function loadLocalState() {
-  const queryBackendUrl = getBackendUrlFromQuery();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const fresh = createInitialState();
-      if (queryBackendUrl) {
-        fresh.config.backendUrl = queryBackendUrl;
-        saveLocalState(fresh);
-      }
-      return fresh;
-    }
+    if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const validated = validateAndNormalizeImportedState(parsed);
     if (validated.ok) {
@@ -57,8 +31,8 @@ export function loadLocalState() {
         state.config.eventLocation = DEFAULT_CONFIG.eventLocation;
         migrated = true;
       }
-      if (queryBackendUrl && state.config.backendUrl !== queryBackendUrl) {
-        state.config.backendUrl = queryBackendUrl;
+      if (!state.config.backendUrl && DEFAULT_CONFIG.backendUrl) {
+        state.config.backendUrl = DEFAULT_CONFIG.backendUrl;
         migrated = true;
       }
       if (migrated) {
@@ -69,9 +43,7 @@ export function loadLocalState() {
   } catch (err) {
     console.warn('Falha ao ler localStorage, restaurando estado inicial:', err);
   }
-  const fallback = createInitialState();
-  if (queryBackendUrl) fallback.config.backendUrl = queryBackendUrl;
-  return fallback;
+  return createInitialState();
 }
 
 /**
@@ -118,7 +90,7 @@ export function saveColleagueSession(session) {
 
 /**
  * Cliente HTTP para o backend Google Apps Script (backend/Code.gs).
- * Usa text/plain no POST para evitar preflight CORS bloqueado no GAS Web App.
+ * Usa text/plain e credentials: 'omit' para evitar preflight CORS e conflito de múltiplas contas Google.
  */
 export async function callGasBackend(backendUrl, action, payload = {}) {
   const url = String(backendUrl || '').trim();
@@ -129,6 +101,9 @@ export async function callGasBackend(backendUrl, action, payload = {}) {
   try {
     const response = await fetch(url, {
       method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
+      credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action, ...payload }),
     });
@@ -137,7 +112,18 @@ export async function callGasBackend(backendUrl, action, payload = {}) {
       return { ok: false, error: `Erro HTTP ${response.status} ao comunicar com o servidor.` };
     }
 
-    const data = await response.json();
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return {
+        ok: false,
+        error:
+          'O Apps Script retornou uma página HTML em vez de JSON. Verifique se a implantação está publicada com "Quem tem acesso: Qualquer pessoa".',
+      };
+    }
+
     if (!data || typeof data !== 'object') {
       return { ok: false, error: 'Resposta inválida do servidor Google Apps Script.' };
     }
@@ -145,7 +131,7 @@ export async function callGasBackend(backendUrl, action, payload = {}) {
   } catch (err) {
     return {
       ok: false,
-      error: `Não foi possível conectar ao Google Apps Script: ${err.message || err}`,
+      error: `Não foi possível conectar ao Google Apps Script (${err.message || err}). Verifique em Implantar > Gerenciar implantações se "Quem tem acesso" está definido como "Qualquer pessoa".`,
     };
   }
 }

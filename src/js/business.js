@@ -723,7 +723,7 @@ export function validateAndNormalizeImportedState(rawData) {
     pixKey: String(rawCfg.pixKey ?? DEFAULT_CONFIG.pixKey).trim(),
     pixReceiverName: String(rawCfg.pixReceiverName || DEFAULT_CONFIG.pixReceiverName).trim(),
     pixReceiverCity: String(rawCfg.pixReceiverCity || DEFAULT_CONFIG.pixReceiverCity).trim(),
-    backendUrl: String(rawCfg.backendUrl || '').trim(),
+    backendUrl: String(rawCfg.backendUrl ?? DEFAULT_CONFIG.backendUrl ?? '').trim(),
     requireEmailOtp: Boolean(rawCfg.requireEmailOtp),
   };
 

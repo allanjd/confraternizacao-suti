@@ -1313,7 +1313,7 @@ function updateShareLinkPreview() {
     return;
   }
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
-  $('cfg-share-link-output').value = `${baseUrl}?api=${encodeURIComponent(url)}`;
+  $('cfg-share-link-output').value = baseUrl;
   box.classList.remove('is-hidden');
 }
 

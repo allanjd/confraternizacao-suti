@@ -214,11 +214,16 @@ function buildMatrix(spec, finalCodewords) {
     setFn(i, 6, i % 2 === 0);
   }
 
-  // Alignment patterns
+  // Alignment patterns (ignora apenas os 3 cantos ocupados pelos finder patterns)
   const align = spec.align;
+  const lastAlign = align.length > 0 ? align[align.length - 1] : -1;
   for (const r of align) {
     for (const c of align) {
-      if (isFunction[r][c]) continue;
+      const isFinderCorner =
+        (r === 6 && c === 6) ||
+        (r === 6 && c === lastAlign) ||
+        (r === lastAlign && c === 6);
+      if (isFinderCorner) continue;
       for (let dr = -2; dr <= 2; dr += 1) {
         for (let dc = -2; dc <= 2; dc += 1) {
           const dist = Math.max(Math.abs(dr), Math.abs(dc));
@@ -410,7 +415,7 @@ export function encodeQrMatrix(text) {
 export function renderQrSvg(text, options = {}) {
   const { size, modules } = encodeQrMatrix(text);
   const margin = options.margin ?? 4;
-  const darkColor = options.darkColor || '#0F294A';
+  const darkColor = options.darkColor || '#000000';
   const lightColor = options.lightColor || '#FFFFFF';
   const total = size + margin * 2;
 

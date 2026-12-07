@@ -30,13 +30,22 @@ test('Codifica payloads de tamanhos variados (Versões 1 a 12) com dimensões e 
   }
 });
 
-test('Gera SVG válido para um Pix BR Code completo da equipe SUTI', () => {
+test('Gera SVG válido e alignment patterns completos (incluindo linha/coluna 6 na Versão 8) para Pix BR Code', () => {
   const { payload } = generatePixBrCode({
-    pixKey: 'confraternizacao.suti@orgao.gov.br',
-    receiverName: 'EQUIPE SUTI',
+    pixKey: 'allan.dellaquila@edu.mt.gov.br',
+    receiverName: 'EQUIPESUTI',
     receiverCity: 'CUIABA',
-    txId: 'FESTA12',
+    txId: 'FESTA01',
   });
+
+  const qr = encodeQrMatrix(payload);
+  assert.equal(qr.version, 8);
+  // Verifica alignment patterns em (6, 24) e (24, 6) na Versão 8 (centro escuro, anel claro, borda escura)
+  for (const [r, c] of [[6, 24], [24, 6], [24, 24], [42, 42]]) {
+    assert.equal(qr.modules[r][c], 1);
+    assert.equal(qr.modules[r - 1][c], 0);
+    assert.equal(qr.modules[r - 2][c], 1);
+  }
 
   const svg = renderQrSvg(payload);
   assert.ok(svg.startsWith('<svg '));

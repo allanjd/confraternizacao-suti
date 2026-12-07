@@ -75,7 +75,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   organizerContact: 'Organização da Equipe SUTI',
   organizerPin: DEFAULT_ORGANIZER_PIN,
   pixKey: 'confraternizacao.suti@exemplo.gov.br',
-  pixReceiverName: 'EQUIPE SUTI',
+  pixReceiverName: 'EQUIPESUTI',
   pixReceiverCity: 'CUIABA',
   backendUrl: 'https://script.google.com/macros/s/AKfycbyKuu-Dbd7r_-tWe_UJv3becp57-m94Jv_1EjX4vQXeNMHQ_vHFe8-8u3rk6EJl1vTk-A/exec',
   requireEmailOtp: false,

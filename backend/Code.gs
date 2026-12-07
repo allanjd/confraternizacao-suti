@@ -55,6 +55,10 @@ function doPost(e) {
       return jsonResponse(handleFinalizeRsvp_(payload));
     }
 
+    if (action === 'replaceReceipt') {
+      return jsonResponse(handleReplaceReceipt_(payload));
+    }
+
     if (action === 'organizerAction') {
       return jsonResponse(handleOrganizerAction_(payload));
     }
@@ -552,16 +556,11 @@ function handleSubmitRsvp_(payload) {
 
   writeColleaguesToSheet_(state.colleagues);
 
-  var emailSent = false;
-  if (justConfirmed) {
-    emailSent = sendNotificationEmail_('confirmation', state.colleagues[idx], state.config, '');
-  }
-
-  return { ok: true, emailSent: emailSent, justConfirmedCompanion: justConfirmed, state: readStateFromSpreadsheet_() };
+  return { ok: true, justConfirmedCompanion: justConfirmed, state: readStateFromSpreadsheet_() };
 }
 
 // ---------------------------------------------------------------------------
-// Finalização do Colaborador (Trava definitiva + E-mail de confirmação)
+// Finalização do Colaborador (Trava definitiva — sem envio de e-mail)
 // ---------------------------------------------------------------------------
 function handleFinalizeRsvp_(payload) {
   var state = readStateFromSpreadsheet_();
@@ -599,12 +598,63 @@ function handleFinalizeRsvp_(payload) {
   c.updatedAt = now;
   writeColleaguesToSheet_(state.colleagues);
 
-  var emailSent = sendNotificationEmail_('confirmation', c, state.config, '');
-  return { ok: true, emailSent: emailSent, state: readStateFromSpreadsheet_() };
+  return { ok: true, state: readStateFromSpreadsheet_() };
 }
 
 // ---------------------------------------------------------------------------
-// Ações do Organizador (Validadas por PIN + Trava Atômica + E-mail)
+// Reenvio / Substituição de Comprovante após Cancelamento (Atômica)
+// ---------------------------------------------------------------------------
+function handleReplaceReceipt_(payload) {
+  var state = readStateFromSpreadsheet_();
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var idx = -1;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var c = state.colleagues[idx];
+  if (c.attendance !== 'vou' || !c.hasCompanion || !c.companionCancelled) {
+    return {
+      ok: false,
+      error: 'O reenvio de comprovante só está disponível quando a vaga do acompanhante foi cancelada.',
+    };
+  }
+
+  if (!payload.receipt || !payload.receipt.dataUrl) {
+    return { ok: false, error: 'Envie um novo arquivo de comprovante válido (imagem ou PDF).' };
+  }
+
+  var occBefore = computeOccupancy_(state.colleagues);
+  var canConfirmNow = occBefore.free > 0;
+  var savedReceipt = saveReceiptToDrive_(c.txId, payload.receipt);
+  var now = new Date().toISOString();
+
+  c.receipt = savedReceipt;
+  c.companionPaid = canConfirmNow;
+  c.companionCancelled = false;
+  c.companionCancelReason = '';
+  c.companionRequestedAt = now;
+  c.updatedAt = now;
+
+  if (computeOccupancy_(state.colleagues).occupied > MAX_CAPACITY) {
+    return { ok: false, error: 'Operação bloqueada: excede 35 vagas.' };
+  }
+
+  writeColleaguesToSheet_(state.colleagues);
+  return { ok: true, justConfirmedCompanion: canConfirmNow, state: readStateFromSpreadsheet_() };
+}
+
+// ---------------------------------------------------------------------------
+// Ações do Organizador (Validadas por PIN + Trava Atômica + E-mail no cancelamento)
 // ---------------------------------------------------------------------------
 function handleOrganizerAction_(payload) {
   var state = readStateFromSpreadsheet_();
@@ -639,12 +689,11 @@ function handleOrganizerAction_(payload) {
     state.colleagues[idx].updatedAt = now;
     writeColleaguesToSheet_(state.colleagues);
 
-    var emailSent = sendNotificationEmail_(
-      targetPaid ? 'confirmation' : 'cancellation',
-      state.colleagues[idx],
-      state.config,
-      reason
-    );
+    // Envia e-mail SOMENTE quando o organizador cancela a vaga do acompanhante
+    var emailSent = false;
+    if (!targetPaid) {
+      emailSent = sendNotificationEmail_('cancellation', state.colleagues[idx], state.config, reason);
+    }
     return { ok: true, emailSent: emailSent, state: readStateFromSpreadsheet_() };
   }
 

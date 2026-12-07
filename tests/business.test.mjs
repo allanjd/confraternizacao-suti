@@ -15,6 +15,7 @@ import {
   finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
+  replaceCancelledCompanionReceipt,
   setColleagueFinalizedStatus,
   setCompanionPaymentStatus,
   updateColleagueRsvp,
@@ -236,6 +237,52 @@ test('Finalizar valida campos obrigatórios e trava edições futuras pelo colab
   const reopened = setColleagueFinalizedStatus(state, 1, false);
   assert.equal(reopened.ok, true);
   assert.equal(reopened.state.colleagues[0].finalized, false);
+});
+
+test('Após cancelamento pelo organizador, colaborador pode enviar novo comprovante (substituindo o anterior) mesmo já tendo finalizado', () => {
+  let state = createInitialState();
+
+  // Colaborador #1 sobe comprovante e finaliza
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: true, companionName: 'Carlos Alberto', receipt: FAKE_RECEIPT },
+    { autoSave: true }
+  ).state;
+  state = finalizeColleagueRsvp(state, 1).state;
+  assert.equal(state.colleagues[0].finalized, true);
+  assert.equal(state.colleagues[0].companionPaid, true);
+
+  // Tentar substituir comprovante sem estar cancelado deve falhar
+  const notCancelled = replaceCancelledCompanionReceipt(state, 1, {
+    ...FAKE_RECEIPT,
+    name: 'novo.png',
+    uploadedAt: '2026-12-07T10:00:00.000Z',
+  });
+  assert.equal(notCancelled.ok, false);
+
+  // Organizador cancela vaga -> devolve +1 vaga
+  state = setCompanionPaymentStatus(state, 1, false, 'Comprovante ilegível').state;
+  assert.equal(state.colleagues[0].companionCancelled, true);
+  assert.equal(computeDashboardMetrics(state.colleagues).vagasLivresAcompanhantes, 7);
+
+  // Colaborador (mesmo finalizado!) envia novo comprovante -> substitui o anterior e rebloqueia a vaga!
+  const newReceipt = {
+    name: 'comprovante-corrigido.png',
+    type: 'image/png',
+    size: 54321,
+    dataUrl: 'data:image/png;base64,NEWDATA==',
+    driveUrl: null,
+    uploadedAt: '2026-12-07T12:00:00.000Z',
+  };
+  const replaced = replaceCancelledCompanionReceipt(state, 1, newReceipt);
+  assert.equal(replaced.ok, true);
+  assert.equal(replaced.justConfirmedCompanion, true);
+  assert.equal(replaced.colleague.receipt.name, 'comprovante-corrigido.png');
+  assert.equal(replaced.colleague.companionPaid, true);
+  assert.equal(replaced.colleague.companionCancelled, false);
+  assert.equal(replaced.colleague.finalized, true);
+  assert.equal(replaced.metrics.vagasLivresAcompanhantes, 6);
 });
 
 test('Gerador de e-mails monta mensagens corretas para confirmação e cancelamento com motivo', () => {

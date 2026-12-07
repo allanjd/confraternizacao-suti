@@ -1755,6 +1755,10 @@ textarea {
   background: transparent;
 }
 
+#btn-cancel-from-receipt-modal {
+  margin-right: auto;
+}
+
 .receipt-preview-img {
   max-width: 100%;
   max-height: 62vh;

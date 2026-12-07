@@ -21,6 +21,7 @@ import {
   findColleagueByEmail,
   getCompanionStatus,
   normalizeEmail,
+  replaceCancelledCompanionReceipt,
   setCompanionPaymentStatus,
   updateColleagueRsvp,
   updateColleaguesDirectory,
@@ -35,6 +36,7 @@ import {
   loadColleagueSession,
   loadLocalState,
   pushRemoteOrganizerAction,
+  replaceRemoteReceipt,
   requestEmailOtp,
   saveColleagueSession,
   saveLocalState,
@@ -55,6 +57,7 @@ let colleagueSession = loadColleagueSession(); // { colleagueId, email, token } 
 let pendingOtpEmail = null;
 let draftReceipt = null;
 let companionNameDebounceTimer = null;
+let activeReceiptModalColleagueId = null;
 
 // ---------------------------------------------------------------------------
 // Utilitários de DOM e Formatação
@@ -474,17 +477,19 @@ function renderFinalizedSummaryCard(colleague, compStatus, contact) {
     </div>
   `;
 
+  // Exibe caixa para enviar novo comprovante (substituindo o anterior) se o acompanhante foi cancelado
+  const reuploadBox = $('cancelled-reupload-box');
+  const canReupload = Boolean(colleague.hasCompanion && colleague.companionCancelled);
+  reuploadBox.classList.toggle('is-hidden', !canReupload);
+  if (canReupload) {
+    $('reupload-receipt-input').value = '';
+  }
+
   const actionsEl = $('finalized-extra-actions');
   const buttons = [];
   if (colleague.receipt) {
     buttons.push(
       '<button type="button" class="btn btn-outline btn-sm" id="btn-finalized-view-receipt">Visualizar Comprovante</button>'
-    );
-  }
-  if (!hasRemoteBackend()) {
-    const mail = buildNotificationEmailData('confirmation', colleague, appState.config);
-    buttons.push(
-      `<a class="btn btn-ghost btn-sm" href="${escapeHtml(mail.mailtoUrl)}">Enviar resumo por e-mail</a>`
     );
   }
   actionsEl.innerHTML = buttons.join('');
@@ -690,10 +695,7 @@ async function autoSaveColleagueDraft({ receiptOverride = undefined, silentToast
   }
 
   if (result.justConfirmedCompanion) {
-    const emailMsg = emailSentByServer
-      ? ` E-mail de confirmação enviado para ${colleague.email}!`
-      : '';
-    showToast(`Comprovante recebido! Vaga do acompanhante confirmada e bloqueada.${emailMsg}`, 'success');
+    showToast('Comprovante recebido! Vaga do acompanhante confirmada e bloqueada.', 'success');
   } else if (!silentToast) {
     if (attendance === ATTENDANCE.NO) {
       showToast('Atualizado automaticamente: "Não vou" (+1 vaga liberada).', 'warning');
@@ -706,15 +708,16 @@ async function autoSaveColleagueDraft({ receiptOverride = undefined, silentToast
 }
 
 /**
- * Lê e comprime (quando imagem grande) o comprovante e já dispara o auto-save + bloqueio imediato.
+ * Valida, lê e comprime (quando imagem) o arquivo de comprovante selecionado.
+ * @param {File} file
  */
-async function processReceiptFile(file) {
-  if (!file) return;
+async function prepareReceiptPayload(file) {
+  if (!file) return null;
 
   const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
   if (!allowedTypes.includes(file.type)) {
     showToast('Formato não suportado. Envie uma imagem (PNG, JPG, WebP) ou PDF.', 'danger');
-    return;
+    return null;
   }
 
   const maxPdfSize = hasRemoteBackend() ? 5 * 1024 * 1024 : 1.5 * 1024 * 1024;
@@ -723,13 +726,12 @@ async function processReceiptFile(file) {
       `PDF muito grande (${formatFileSize(file.size)}). Limite máximo: ${formatFileSize(maxPdfSize)}.`,
       'danger'
     );
-    return;
+    return null;
   }
 
-  let newReceipt = null;
   if (file.type === 'application/pdf') {
     const dataUrl = await readFileAsDataUrl(file);
-    newReceipt = {
+    return {
       name: file.name,
       type: file.type,
       size: file.size,
@@ -737,26 +739,90 @@ async function processReceiptFile(file) {
       driveUrl: null,
       uploadedAt: new Date().toISOString(),
     };
-  } else {
-    try {
-      const rawDataUrl = await readFileAsDataUrl(file);
-      const compressedUrl = await compressImageDataUrl(rawDataUrl, 1200, 0.82);
-      newReceipt = {
-        name: file.name,
-        type: 'image/jpeg',
-        size: Math.round((compressedUrl.length * 3) / 4),
-        dataUrl: compressedUrl,
-        driveUrl: null,
-        uploadedAt: new Date().toISOString(),
-      };
-    } catch {
-      showToast('Não foi possível ler a imagem selecionada.', 'danger');
-      return;
-    }
   }
 
+  try {
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const compressedUrl = await compressImageDataUrl(rawDataUrl, 1200, 0.82);
+    return {
+      name: file.name,
+      type: 'image/jpeg',
+      size: Math.round((compressedUrl.length * 3) / 4),
+      dataUrl: compressedUrl,
+      driveUrl: null,
+      uploadedAt: new Date().toISOString(),
+    };
+  } catch {
+    showToast('Não foi possível ler a imagem selecionada.', 'danger');
+    return null;
+  }
+}
+
+/**
+ * Lê o comprovante no formulário aberto e já dispara o auto-save + bloqueio imediato.
+ */
+async function processReceiptFile(file) {
+  const newReceipt = await prepareReceiptPayload(file);
+  if (!newReceipt) return;
   draftReceipt = newReceipt;
   await autoSaveColleagueDraft({ receiptOverride: newReceipt, silentToast: false });
+}
+
+/**
+ * Substitui o comprovante de uma vaga de acompanhante cancelada (mesmo após Finalizar).
+ */
+async function handleReplaceCancelledReceipt(file) {
+  const colleague = getActiveColleague();
+  if (!colleague) return;
+
+  const newReceipt = await prepareReceiptPayload(file);
+  if (!newReceipt) return;
+
+  const localRes = replaceCancelledCompanionReceipt(appState, colleague.id, newReceipt);
+  if (!localRes.ok) {
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    showToast('Enviando novo comprovante...', 'info');
+    const remoteRes = await replaceRemoteReceipt(appState.config.backendUrl, {
+      email: colleague.email,
+      sessionToken: colleagueSession?.token || null,
+      receipt: newReceipt,
+    });
+    if (!remoteRes.ok) {
+      showToast(remoteRes.error || 'Erro ao enviar novo comprovante para o servidor.', 'danger');
+      return;
+    }
+    if (remoteRes.state) {
+      const validated = validateAndNormalizeImportedState(remoteRes.state);
+      if (validated.ok) {
+        commitState({
+          ...validated.state,
+          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+        });
+      }
+    } else {
+      commitState(localRes.state);
+    }
+  } else {
+    if (!commitState(localRes.state)) return;
+  }
+
+  const refreshed = getActiveColleague();
+  if (refreshed) {
+    draftReceipt = refreshed.receipt ? { ...refreshed.receipt } : null;
+  }
+
+  if (localRes.justConfirmedCompanion) {
+    showToast('Novo comprovante recebido! Vaga do acompanhante reconfirmada e bloqueada.', 'success');
+  } else {
+    showToast(
+      'Novo comprovante enviado e substituído! Sem vagas livres no momento — acompanhante na Fila de Espera.',
+      'warning'
+    );
+  }
 }
 
 function readFileAsDataUrl(file) {
@@ -937,9 +1003,7 @@ async function handleFinalizeRsvp(event) {
   }
 
   showToast(
-    emailSentByServer
-      ? `Resposta finalizada e e-mail de confirmação enviado para ${colleague.email}!`
-      : 'Resposta finalizada com sucesso! Para alterações futuras, entre em contato com a organização.',
+    'Resposta finalizada com sucesso! Você pode voltar aqui sempre que quiser para consultar sua confirmação.',
     'success'
   );
 }
@@ -1057,18 +1121,14 @@ function renderOrganizerGuestsTable() {
         : '';
 
       let payButtonHtml = '';
-      if (hasCompanion) {
-        if (c.companionPaid) {
-          payButtonHtml = `<button type="button" class="btn btn-danger-outline btn-sm" data-action="open-cancel" data-id="${c.id}">Cancelar Vaga</button>`;
-        } else {
-          const disabled = metrics.vagasLivresAcompanhantes <= 0;
-          const title = disabled
-            ? 'Bloqueado: 35/35 vagas ocupadas ou reservadas'
-            : 'Confirmar vaga do acompanhante e notificar por e-mail';
-          payButtonHtml = `<button type="button" class="btn btn-success btn-sm" data-action="confirm-companion" data-id="${c.id}" ${
-            disabled ? 'disabled' : ''
-          } title="${escapeHtml(title)}">Confirmar Vaga</button>`;
-        }
+      if (hasCompanion && !c.companionPaid) {
+        const disabled = metrics.vagasLivresAcompanhantes <= 0;
+        const title = disabled
+          ? 'Bloqueado: 35/35 vagas ocupadas ou reservadas'
+          : 'Confirmar vaga do acompanhante';
+        payButtonHtml = `<button type="button" class="btn btn-success btn-sm" data-action="confirm-companion" data-id="${c.id}" ${
+          disabled ? 'disabled' : ''
+        } title="${escapeHtml(title)}">Confirmar Vaga</button>`;
       }
 
       return `
@@ -1101,7 +1161,6 @@ async function handleConfirmCompanion(colleagueId) {
     return;
   }
 
-  let emailSentByServer = false;
   if (hasRemoteBackend()) {
     const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
       pin: appState.config.organizerPin,
@@ -1112,17 +1171,10 @@ async function handleConfirmCompanion(colleagueId) {
       showToast(remote.error || 'Erro ao confirmar vaga no Google Sheets.', 'danger');
       return;
     }
-    emailSentByServer = Boolean(remote.emailSent);
   }
 
   if (commitState(res.state)) {
-    const updated = appState.colleagues.find((c) => c.id === colleagueId);
-    if (emailSentByServer) {
-      showToast(`Vaga confirmada e e-mail enviado para ${updated.email}!`, 'success');
-    } else {
-      showToast('Vaga do acompanhante confirmada e bloqueada!', 'success');
-      if (updated) openEmailNoticeModal('confirmation', updated);
-    }
+    showToast('Vaga do acompanhante confirmada e bloqueada!', 'success');
   }
 }
 
@@ -1459,11 +1511,20 @@ async function handleSaveBackendSettings(event) {
 // ---------------------------------------------------------------------------
 // Modais (Comprovante e Edição Rápida pelo Organizador)
 // ---------------------------------------------------------------------------
-function openReceiptModal(receipt, titleSuffix = '') {
+function openReceiptModal(receipt, titleSuffix = '', options = {}) {
   if (!receipt) return;
   const modal = $('receipt-modal');
   const body = $('receipt-modal-body');
   const downloadBtn = $('receipt-modal-download');
+  const cancelBtn = $('btn-cancel-from-receipt-modal');
+
+  const colleagueId = options.colleagueId ?? null;
+  const colleague = colleagueId ? appState.colleagues.find((c) => c.id === colleagueId) : null;
+  const canCancelFromModal = Boolean(
+    options.allowCancel && colleague && colleague.hasCompanion && colleague.companionPaid
+  );
+  activeReceiptModalColleagueId = canCancelFromModal ? colleagueId : null;
+  cancelBtn.classList.toggle('is-hidden', !canCancelFromModal);
 
   $('receipt-modal-title').textContent = titleSuffix
     ? `Comprovante — ${titleSuffix}`
@@ -1494,6 +1555,8 @@ function openReceiptModal(receipt, titleSuffix = '') {
 }
 
 function closeReceiptModal() {
+  activeReceiptModalColleagueId = null;
+  $('btn-cancel-from-receipt-modal').classList.add('is-hidden');
   $('receipt-modal').classList.add('is-hidden');
   $('receipt-modal-body').innerHTML = '';
 }
@@ -1783,6 +1846,22 @@ function bindEvents() {
     renderOrganizerGuestsTable();
   });
 
+  // Reenvio de comprovante após cancelamento (cartão finalizado)
+  const reuploadDropzone = $('reupload-receipt-dropzone');
+  $('reupload-receipt-input').addEventListener('change', (e) => {
+    handleReplaceCancelledReceipt(e.target.files?.[0]);
+  });
+  reuploadDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    reuploadDropzone.classList.add('is-dragover');
+  });
+  reuploadDropzone.addEventListener('dragleave', () => reuploadDropzone.classList.remove('is-dragover'));
+  reuploadDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    reuploadDropzone.classList.remove('is-dragover');
+    handleReplaceCancelledReceipt(e.dataTransfer?.files?.[0]);
+  });
+
   // Delegação de eventos nas ações da tabela
   $('org-guests-tbody').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
@@ -1790,14 +1869,15 @@ function bindEvents() {
     const id = Number(btn.dataset.id);
     const action = btn.dataset.action;
 
-    if (action === 'open-cancel') {
-      openCancelCompanionModal(id);
-    } else if (action === 'confirm-companion') {
+    if (action === 'confirm-companion') {
       handleConfirmCompanion(id);
     } else if (action === 'view-receipt') {
       const colleague = appState.colleagues.find((c) => c.id === id);
       if (colleague?.receipt) {
-        openReceiptModal(colleague.receipt, `${colleague.name} (${colleague.txId})`);
+        openReceiptModal(colleague.receipt, `${colleague.name} (${colleague.txId})`, {
+          allowCancel: true,
+          colleagueId: colleague.id,
+        });
       }
     } else if (action === 'edit-guest') {
       openEditGuestModal(id);
@@ -1843,6 +1923,11 @@ function bindEvents() {
   $('btn-reset-state').addEventListener('click', handleResetState);
 
   // Modais
+  $('btn-cancel-from-receipt-modal').addEventListener('click', () => {
+    const targetId = activeReceiptModalColleagueId;
+    closeReceiptModal();
+    if (targetId) openCancelCompanionModal(targetId);
+  });
   $('btn-close-receipt-modal').addEventListener('click', closeReceiptModal);
   $('btn-close-receipt-modal-footer').addEventListener('click', closeReceiptModal);
   $('receipt-modal').addEventListener('click', (e) => {

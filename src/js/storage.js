@@ -169,10 +169,17 @@ export async function submitRemoteRsvp(backendUrl, { email, sessionToken, rsvp, 
 }
 
 /**
- * Finaliza a resposta do colaborador no backend GAS (trava edições futuras + dispara e-mail de confirmação).
+ * Finaliza a resposta do colaborador no backend GAS (trava edições futuras).
  */
 export async function finalizeRemoteRsvp(backendUrl, { email, sessionToken }) {
   return callGasBackend(backendUrl, 'finalizeRsvp', { email, sessionToken });
+}
+
+/**
+ * Substitui o comprovante de um acompanhante cancelado no backend GAS (upload no Drive + reconfirmação).
+ */
+export async function replaceRemoteReceipt(backendUrl, { email, sessionToken, receipt }) {
+  return callGasBackend(backendUrl, 'replaceReceipt', { email, sessionToken, receipt });
 }
 
 /**

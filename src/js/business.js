@@ -442,6 +442,69 @@ export function setColleagueFinalizedStatus(state, colleagueId, finalized) {
 }
 
 /**
+ * Permite que um colaborador cuja vaga de acompanhante foi cancelada pela organização
+ * envie um novo comprovante (substituindo o anterior), mesmo que já tenha finalizado.
+ * - Se houver vaga livre, reconfirma e bloqueia a vaga imediatamente.
+ * - Se as 35 vagas já estiverem ocupadas, coloca na Fila de Espera (respeitando a trava).
+ *
+ * @param {object} state
+ * @param {number} colleagueId
+ * @param {object} newReceipt
+ */
+export function replaceCancelledCompanionReceipt(state, colleagueId, newReceipt) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const current = state.colleagues[idx];
+  if (current.attendance !== ATTENDANCE.YES || !current.hasCompanion || !current.companionCancelled) {
+    return {
+      ok: false,
+      error: 'O reenvio de comprovante só está disponível quando a vaga do acompanhante foi cancelada pela organização.',
+    };
+  }
+
+  if (!newReceipt || typeof newReceipt !== 'object') {
+    return { ok: false, error: 'Selecione um arquivo válido de comprovante (imagem ou PDF).' };
+  }
+
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+  const canConfirmNow = metricsBefore.vagasLivresAcompanhantes > 0;
+  const now = new Date().toISOString();
+
+  const updatedColleague = {
+    ...current,
+    receipt: newReceipt,
+    companionPaid: canConfirmNow,
+    companionCancelled: false,
+    companionCancelReason: '',
+    companionRequestedAt: now,
+    updatedAt: now,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return { ok: false, error: 'Operação bloqueada: excede o limite máximo de 35 vagas.' };
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
+    },
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    companionStatus: getCompanionStatus(updatedColleague, nextMetrics),
+    justConfirmedCompanion: canConfirmNow,
+  };
+}
+
+/**
  * Confirma ou cancela a vaga de um acompanhante (Modo Organizador).
  * - Confirmar ("Pago"): bloqueia 1 vaga (respeitando o limite rigoroso de 35 vagas).
  * - Cancelar: libera +1 vaga imediatamente e registra o motivo para o colaborador regularizar.

@@ -269,7 +269,7 @@
             <li>
               <span class="rule-badge badge-red">Bloqueio</span>
               <div>
-                <strong>Confirmação imediata:</strong> ao subir o comprovante com vaga livre, a vaga do acompanhante já é <strong>confirmada e bloqueada</strong> (com aviso por e-mail). Depois de <strong>Finalizar</strong>, alterações devem ser solicitadas à organização.
+                <strong>Confirmação imediata:</strong> ao subir o comprovante com vaga livre, a vaga do acompanhante já é <strong>confirmada e bloqueada</strong>. Você pode voltar aqui sempre que quiser para consultar sua confirmação (e-mail só é enviado caso a organização cancele a vaga).
               </div>
             </li>
           </ul>
@@ -311,6 +311,29 @@
             </div>
 
             <dl class="finalized-summary-grid" id="finalized-summary-grid"></dl>
+
+            <!-- Reenvio de novo comprovante caso a vaga do acompanhante tenha sido cancelada -->
+            <div id="cancelled-reupload-box" class="receipt-upload-box is-hidden">
+              <div class="receipt-upload-header">
+                <label for="reupload-receipt-input">Enviar novo comprovante (substitui o anterior)</label>
+                <span class="required-chip">Regularizar vaga</span>
+              </div>
+              <div class="dropzone" id="reupload-receipt-dropzone">
+                <input
+                  type="file"
+                  id="reupload-receipt-input"
+                  accept="image/png,image/jpeg,image/webp,application/pdf"
+                />
+                <div class="dropzone-copy">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                  <span><strong>Clique para enviar um novo comprovante</strong> ou arraste aqui (PNG, JPG, WebP ou PDF)</span>
+                </div>
+              </div>
+            </div>
 
             <div class="btn-row" id="finalized-extra-actions"></div>
           </div>
@@ -842,6 +865,9 @@
       </div>
       <div class="modal-body" id="receipt-modal-body"></div>
       <div class="modal-footer">
+        <button type="button" class="btn btn-danger-outline is-hidden" id="btn-cancel-from-receipt-modal">
+          Cancelar Vaga do Acompanhante
+        </button>
         <a id="receipt-modal-download" class="btn btn-primary" download>Baixar Comprovante</a>
         <button type="button" class="btn btn-ghost" id="btn-close-receipt-modal-footer">Fechar</button>
       </div>

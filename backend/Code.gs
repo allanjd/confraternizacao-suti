@@ -21,7 +21,7 @@ var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI';
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: 'Confraternização SUTI API v2',
+    service: 'Confraternização SUTI API v3',
     timestamp: new Date().toISOString(),
   });
 }

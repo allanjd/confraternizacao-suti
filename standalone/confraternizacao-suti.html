@@ -4910,6 +4910,10 @@ let pendingOtpEmail = null;
 let draftReceipt = null;
 let companionNameDebounceTimer = null;
 let activeReceiptModalColleagueId = null;
+let latestAutoSaveSeq = 0;
+let remoteWriteQueue = Promise.resolve();
+let initialRemoteSyncPromise = null;
+let formHasPendingInteraction = false;
 
 // ---------------------------------------------------------------------------
 // Utilitários de DOM e Formatação
@@ -5055,6 +5059,9 @@ async function syncFromRemoteIfConfigured(silent = true) {
   if (!hasRemoteBackend()) return;
   const res = await fetchRemoteState(appState.config.backendUrl);
   if (res.ok && res.state) {
+    if (formHasPendingInteraction && silent) {
+      return;
+    }
     const merged = {
       ...res.state,
       config: {
@@ -5064,9 +5071,19 @@ async function syncFromRemoteIfConfigured(silent = true) {
     };
     saveLocalState(merged);
     appState = merged;
+
+    // Se OTP por e-mail estiver ativo no servidor, invalida sessões antigas sem token
+    if (appState.config.requireEmailOtp && colleagueSession && !colleagueSession.token) {
+      colleagueSession = null;
+      saveColleagueSession(null);
+      showToast('A verificação por código OTP está ativa. Informe seu e-mail para receber o código.', 'info');
+    }
+
     renderAll();
     const active = getActiveColleague();
-    if (active) populateColleagueFormFromState(active);
+    if (active && !formHasPendingInteraction) {
+      populateColleagueFormFromState(active);
+    }
     if (!silent) showToast('Dados sincronizados com a planilha Google Sheets!', 'success');
   } else if (!silent) {
     showToast(res.error || 'Não foi possível sincronizar com o servidor.', 'danger');
@@ -5283,9 +5300,11 @@ function renderColleagueView() {
     ? 'Vaga confirmada e bloqueada'
     : 'Confirma e bloqueia a vaga';
 
-  $('autosave-status-text').textContent = colleague.updatedAt
-    ? `Salvo automaticamente às ${formatTime(colleague.updatedAt)}. Ao concluir, clique em "Finalizar Resposta".`
-    : 'As alterações são salvas automaticamente conforme você preenche.';
+  if (!formHasPendingInteraction) {
+    $('autosave-status-text').textContent = colleague.updatedAt
+      ? `Salvo automaticamente às ${formatTime(colleague.updatedAt)}. Ao concluir, clique em "Finalizar Resposta".`
+      : 'As alterações são salvas automaticamente conforme você preenche.';
+  }
 
   $('colleague-last-updated').textContent = colleague.updatedAt
     ? `Última atualização: ${formatDateTime(colleague.updatedAt)}`
@@ -5369,7 +5388,7 @@ function renderFinalizedSummaryCard(colleague, compStatus, contact) {
   }
 }
 
-function populateColleagueFormFromState(colleague) {
+function populateColleagueFormFromState(colleague, { clearError = true } = {}) {
   const yesRadio = $('rsvp-attendance-yes');
   const noRadio = $('rsvp-attendance-no');
   yesRadio.checked = colleague.attendance === ATTENDANCE.YES;
@@ -5387,7 +5406,9 @@ function populateColleagueFormFromState(colleague) {
 
   $('companion-name-input').value = colleague.companionName || '';
   draftReceipt = colleague.receipt ? { ...colleague.receipt } : null;
-  setAlert($('colleague-rsvp-error'), '');
+  if (clearError) {
+    setAlert($('colleague-rsvp-error'), '');
+  }
   syncColleagueFormVisibility();
   renderDraftReceiptUI(Boolean(colleague.hasCompanion && colleague.companionPaid));
 }
@@ -5489,13 +5510,39 @@ function renderDraftReceiptUI(companionLocked = false) {
 }
 
 /**
+ * Se o backend GAS retornar sessão OTP expirada/ausente, redireciona o colaborador para a tela de e-mail
+ * com o endereço já preenchido e aviso claro para solicitar novo código de 6 dígitos.
+ */
+function handleRemoteSessionExpiredIfNeeded(errMsg, colleague) {
+  if (!/sessão expirada|otp/i.test(String(errMsg || ''))) {
+    return false;
+  }
+  const lastEmail = colleague?.email || '';
+  colleagueSession = null;
+  saveColleagueSession(null);
+  renderColleagueView();
+  if (lastEmail) {
+    $('colleague-email-input').value = lastEmail;
+  }
+  setAlert(
+    $('colleague-login-error'),
+    'Sua sessão OTP expirou. Clique em "Continuar com meu e-mail" para receber um novo código de 6 dígitos.'
+  );
+  showToast('Sessão expirada. Solicite um novo código OTP por e-mail.', 'warning');
+  return true;
+}
+
+/**
  * Persiste automaticamente qualquer alteração feita pelo colaborador em tempo real.
- * Se um comprovante for anexado e houver vaga livre, confirma e bloqueia a vaga imediatamente.
+ * Usa fila serializada e controle de sequência para evitar que cliques rápidos se sobrescrevam
+ * ou deixem "Salvando alterações..." preso na tela.
  */
 async function autoSaveColleagueDraft({ receiptOverride = undefined, silentToast = true } = {}) {
   const colleague = getActiveColleague();
   if (!colleague || colleague.finalized) return { ok: false };
 
+  formHasPendingInteraction = true;
+  const reqSeq = ++latestAutoSaveSeq;
   setAlert($('colleague-rsvp-error'), '');
 
   const attendance = $('rsvp-attendance-yes').checked
@@ -5521,38 +5568,69 @@ async function autoSaveColleagueDraft({ receiptOverride = undefined, silentToast
   });
 
   if (!result.ok) {
+    formHasPendingInteraction = false;
     setAlert($('colleague-rsvp-error'), result.error);
-    populateColleagueFormFromState(colleague);
+    showToast(result.error, 'danger');
+    populateColleagueFormFromState(colleague, { clearError: false });
+    $('autosave-status-text').textContent = 'Alteração não permitida — verifique o aviso abaixo.';
     return result;
   }
 
-  let emailSentByServer = false;
   if (hasRemoteBackend()) {
     $('autosave-status-text').textContent = 'Salvando alterações...';
-    const remoteRes = await submitRemoteRsvp(appState.config.backendUrl, {
-      email: colleague.email,
-      sessionToken: colleagueSession?.token || null,
-      rsvp: payload,
-      autoSave: true,
+
+    // Serializa chamadas ao GAS para evitar corrida entre cliques rápidos (ex.: Vou -> Não vou)
+    const remoteRes = await new Promise((resolve) => {
+      remoteWriteQueue = remoteWriteQueue
+        .catch(() => {})
+        .then(() =>
+          submitRemoteRsvp(appState.config.backendUrl, {
+            email: colleague.email,
+            sessionToken: colleagueSession?.token || null,
+            rsvp: payload,
+            autoSave: true,
+          })
+        )
+        .then(resolve)
+        .catch((err) => resolve({ ok: false, error: err?.message || 'Erro de conexão.' }));
     });
+
+    // Se o usuário já fez uma alteração mais recente enquanto esta estava em voo, ignora a resposta obsoleta
+    if (reqSeq !== latestAutoSaveSeq) {
+      return { ok: true, superseded: true };
+    }
+
+    formHasPendingInteraction = false;
+
     if (!remoteRes.ok) {
-      setAlert($('colleague-rsvp-error'), remoteRes.error || 'Falha ao salvar no servidor.');
-      populateColleagueFormFromState(colleague);
+      const errMsg = remoteRes.error || 'Falha ao salvar no servidor.';
+      if (handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+        return remoteRes;
+      }
+
+      setAlert($('colleague-rsvp-error'), errMsg);
+      showToast(errMsg, 'danger');
+      const latestColleague = getActiveColleague() || colleague;
+      populateColleagueFormFromState(latestColleague, { clearError: false });
+      $('autosave-status-text').textContent = 'Erro ao salvar no servidor — tente novamente.';
       return remoteRes;
     }
-    emailSentByServer = Boolean(remoteRes.emailSent);
+
+    let committed = false;
     if (remoteRes.state) {
       const validated = validateAndNormalizeImportedState(remoteRes.state);
       if (validated.ok) {
-        commitState({
+        committed = commitState({
           ...validated.state,
           config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
         });
       }
-    } else {
-      commitState(result.state);
+    }
+    if (!committed) {
+      if (!commitState(result.state)) return { ok: false };
     }
   } else {
+    formHasPendingInteraction = false;
     if (!commitState(result.state)) return { ok: false };
   }
 
@@ -5659,18 +5737,23 @@ async function handleReplaceCancelledReceipt(file) {
       receipt: newReceipt,
     });
     if (!remoteRes.ok) {
-      showToast(remoteRes.error || 'Erro ao enviar novo comprovante para o servidor.', 'danger');
+      const errMsg = remoteRes.error || 'Erro ao enviar novo comprovante para o servidor.';
+      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+        showToast(errMsg, 'danger');
+      }
       return;
     }
+    let committed = false;
     if (remoteRes.state) {
       const validated = validateAndNormalizeImportedState(remoteRes.state);
       if (validated.ok) {
-        commitState({
+        committed = commitState({
           ...validated.state,
           config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
         });
       }
-    } else {
+    }
+    if (!committed) {
       commitState(localRes.state);
     }
   } else {
@@ -5724,19 +5807,24 @@ async function handleWithdrawAttendance() {
       sessionToken: colleagueSession?.token || null,
     });
     if (!remoteRes.ok) {
-      showToast(remoteRes.error || 'Erro ao registrar desistência no servidor.', 'danger');
-      populateColleagueFormFromState(colleague);
+      const errMsg = remoteRes.error || 'Erro ao registrar desistência no servidor.';
+      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+        showToast(errMsg, 'danger');
+        populateColleagueFormFromState(colleague);
+      }
       return;
     }
+    let committed = false;
     if (remoteRes.state) {
       const validated = validateAndNormalizeImportedState(remoteRes.state);
       if (validated.ok) {
-        commitState({
+        committed = commitState({
           ...validated.state,
           config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
         });
       }
-    } else {
+    }
+    if (!committed) {
       commitState(localRes.state);
     }
   } else {
@@ -5788,6 +5876,15 @@ function compressImageDataUrl(dataUrl, maxDim, quality) {
 async function handleColleagueEmailSubmit(event) {
   event.preventDefault();
   setAlert($('colleague-login-error'), '');
+
+  if (initialRemoteSyncPromise) {
+    const btn = $('btn-colleague-continue');
+    btn.disabled = true;
+    btn.textContent = 'Carregando lista...';
+    await initialRemoteSyncPromise;
+    btn.disabled = false;
+    btn.textContent = 'Continuar com meu e-mail';
+  }
 
   const rawEmail = $('colleague-email-input').value;
   const colleague = findColleagueByEmail(appState, rawEmail);
@@ -5896,7 +5993,6 @@ async function handleFinalizeRsvp(event) {
   );
   if (!confirmed) return;
 
-  let emailSentByServer = false;
   if (hasRemoteBackend()) {
     const btn = $('btn-finalize-rsvp');
     btn.disabled = true;
@@ -5909,20 +6005,25 @@ async function handleFinalizeRsvp(event) {
     btn.textContent = 'Finalizar Resposta';
 
     if (!remoteRes.ok) {
-      setAlert($('colleague-rsvp-error'), remoteRes.error || 'Erro ao finalizar no servidor.');
+      const errMsg = remoteRes.error || 'Erro ao finalizar no servidor.';
+      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+        setAlert($('colleague-rsvp-error'), errMsg);
+        showToast(errMsg, 'danger');
+      }
       return;
     }
 
-    emailSentByServer = Boolean(remoteRes.emailSent);
+    let committed = false;
     if (remoteRes.state) {
       const validated = validateAndNormalizeImportedState(remoteRes.state);
       if (validated.ok) {
-        commitState({
+        committed = commitState({
           ...validated.state,
           config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
         });
       }
-    } else {
+    }
+    if (!committed) {
       commitState(previewResult.state);
     }
   } else {
@@ -6926,7 +7027,9 @@ function init() {
     populateColleagueFormFromState(activeColleague);
   }
   renderAll();
-  syncFromRemoteIfConfigured(true);
+  initialRemoteSyncPromise = syncFromRemoteIfConfigured(true).finally(() => {
+    initialRemoteSyncPromise = null;
+  });
 }
 
 init();

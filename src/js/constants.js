@@ -2,12 +2,18 @@
  * Constantes e dados iniciais da Confraternização da Equipe SUTI.
  */
 
+export const IS_HOMOLOG =
+  typeof window !== 'undefined' && /\/homolog(\/|$)/.test(window.location.pathname);
 export const MAX_CAPACITY = 35;
 export const COLLEAGUE_COUNT = 28;
 export const COMPANION_PRICE = 45.0;
 export const DEFAULT_ORGANIZER_PIN = '1234';
-export const STORAGE_KEY = 'suti_confraternizacao_state_v1';
-export const SESSION_STORAGE_KEY = 'suti_confraternizacao_session_v1';
+export const STORAGE_KEY = IS_HOMOLOG
+  ? 'suti_confraternizacao_state_homolog_v1'
+  : 'suti_confraternizacao_state_v1';
+export const SESSION_STORAGE_KEY = IS_HOMOLOG
+  ? 'suti_confraternizacao_session_homolog_v1'
+  : 'suti_confraternizacao_session_v1';
 
 export const ATTENDANCE = Object.freeze({
   UNANSWERED: 'sem_resposta',

@@ -246,7 +246,9 @@ async function syncFromRemoteIfConfigured(silent = true) {
 // ---------------------------------------------------------------------------
 function renderHeaderAndHero() {
   const cfg = appState.config;
-  $('header-event-title').textContent = cfg.eventTitle;
+  const titleText = IS_HOMOLOG ? `[HOMOLOGAÇÃO] ${cfg.eventTitle}` : cfg.eventTitle;
+  document.title = titleText;
+  $('header-event-title').textContent = titleText;
   $('hero-title').textContent = cfg.eventTitle;
   $('hero-subtitle').textContent = cfg.eventSubtitle;
   $('hero-date').textContent = cfg.eventDate;
@@ -256,10 +258,11 @@ function renderHeaderAndHero() {
   const syncText = $('sync-indicator-text');
   if (hasRemoteBackend()) {
     syncEl.classList.add('is-remote');
-    syncText.textContent = cfg.requireEmailOtp ? 'Google Sheets + OTP' : 'Google Sheets Online';
+    syncText.textContent =
+      (IS_HOMOLOG ? 'HOMOLOG · ' : '') + (cfg.requireEmailOtp ? 'Google Sheets + OTP' : 'Google Sheets Online');
   } else {
     syncEl.classList.remove('is-remote');
-    syncText.textContent = 'Modo Local';
+    syncText.textContent = IS_HOMOLOG ? 'HOMOLOG · Modo Local' : 'Modo Local';
   }
 
   const authHint = $('colleague-auth-mode-hint');

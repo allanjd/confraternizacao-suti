@@ -190,6 +190,20 @@ export async function withdrawRemoteAttendance(backendUrl, { email, sessionToken
 }
 
 /**
+ * Envia/salva ou finaliza votos do colaborador no SUTI AWARDS (backend GAS).
+ */
+export async function submitRemoteAwardsVotes(backendUrl, { email, sessionToken, choices, finalize = false }) {
+  return callGasBackend(backendUrl, 'submitAwardsVotes', { email, sessionToken, choices, finalize });
+}
+
+/**
+ * Busca os votos individuais do colaborador autenticado no SUTI AWARDS (voto secreto).
+ */
+export async function fetchRemoteMyAwardsVotes(backendUrl, { email, sessionToken }) {
+  return callGasBackend(backendUrl, 'getMyAwardsVotes', { email, sessionToken });
+}
+
+/**
  * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
  */
 export async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {

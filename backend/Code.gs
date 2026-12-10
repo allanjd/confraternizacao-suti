@@ -16,12 +16,25 @@ var MAX_CAPACITY = 35;
 var COLLEAGUE_COUNT = 28;
 var SHEET_GUESTS = 'Convidados';
 var SHEET_CONFIG = 'Config';
-var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI';
+var SHEET_AWARDS_CATS = 'AwardsCategorias';
+var SHEET_AWARDS_VOTES = 'AwardsVotos';
+var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI_HOMOLOG';
+
+var DEFAULT_AWARDS_CATEGORIES_GS = [
+  ['cat_1', '🔥', 'Apagador de Incêndios', 'Resolve a bomba de sexta-feira às 17h55 sem perder a pose.'],
+  ['cat_2', '🎙️', 'Mudo na Call', 'Fica falando com o microfone desligado até alguém avisar no chat.'],
+  ['cat_3', '☕', 'Movido a Café', 'Não responde nem "bom dia" antes da segunda xícara.'],
+  ['cat_4', '💻', 'Na Minha Máquina Funciona', 'A culpa é sempre do navegador, do cache ou do usuário.'],
+  ['cat_5', '🕵️', 'Rei/Rainha do Ctrl+C / Ctrl+V', 'Ninguém sabe de onde veio a solução, mas resolveu o chamado.'],
+  ['cat_6', '🧘', 'Paciência de Jó', 'Explica pela 15ª vez como limpar o cache com um sorriso no rosto.'],
+  ['cat_7', '📊', 'Senhor(a) das Planilhas', 'Se pudesse, rodava até o sistema operacional dentro do Excel.'],
+  ['cat_8', '⚡', 'Já Tentou Reiniciar?', 'A primeira e mais poderosa solução para 99% dos problemas.'],
+];
 
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: 'Confraternização SUTI API v3',
+    service: 'Confraternização SUTI API v4 (SUTI Awards)',
     timestamp: new Date().toISOString(),
   });
 }
@@ -44,7 +57,11 @@ function doPost(e) {
       return jsonResponse(handleVerifyOtp_(payload.email, payload.code));
     }
 
-    // Operações de escrita usam trava atômica para garantir o limite rigoroso de 35 vagas
+    if (action === 'getMyAwardsVotes') {
+      return jsonResponse(handleGetMyAwardsVotes_(payload));
+    }
+
+    // Operações de escrita usam trava atômica para garantir integridade
     lock.waitLock(15000);
 
     if (action === 'submitRsvp') {
@@ -61,6 +78,10 @@ function doPost(e) {
 
     if (action === 'withdrawAttendance') {
       return jsonResponse(handleWithdrawAttendance_(payload));
+    }
+
+    if (action === 'submitAwardsVotes') {
+      return jsonResponse(handleSubmitAwardsVotes_(payload));
     }
 
     if (action === 'organizerAction') {
@@ -157,10 +178,30 @@ function ensureSheets_() {
     guestsSheet.getRange(2, 1, rows.length, 17).setValues(rows);
   }
 
-  return { guestsSheet: guestsSheet, configSheet: configSheet };
+  var awardsCatsSheet = ss.getSheetByName(SHEET_AWARDS_CATS);
+  if (!awardsCatsSheet) {
+    awardsCatsSheet = ss.insertSheet(SHEET_AWARDS_CATS);
+    awardsCatsSheet.appendRow(['ID', 'Emoji', 'Titulo', 'Descricao']);
+    awardsCatsSheet.getRange(2, 1, DEFAULT_AWARDS_CATEGORIES_GS.length, 4).setValues(DEFAULT_AWARDS_CATEGORIES_GS);
+  }
+
+  var awardsVotesSheet = ss.getSheetByName(SHEET_AWARDS_VOTES);
+  if (!awardsVotesSheet) {
+    awardsVotesSheet = ss.insertSheet(SHEET_AWARDS_VOTES);
+    awardsVotesSheet.appendRow(['VoterID', 'VoterEmail', 'Finalizado', 'FinalizadoEm', 'AtualizadoEm', 'VotosJSON']);
+  }
+
+  return {
+    guestsSheet: guestsSheet,
+    configSheet: configSheet,
+    awardsCatsSheet: awardsCatsSheet,
+    awardsVotesSheet: awardsVotesSheet,
+  };
 }
 
-function readStateFromSpreadsheet_() {
+function readStateFromSpreadsheet_(options) {
+  var opts = options || {};
+  var includeAllAwardsVotes = Boolean(opts.includeAllAwardsVotes);
   var sheets = ensureSheets_();
   var cfgValues = sheets.configSheet.getDataRange().getValues();
   var config = {
@@ -177,11 +218,18 @@ function readStateFromSpreadsheet_() {
     requireEmailOtp: true,
   };
 
+  var awardsVotingOpen = true;
+  var awardsResultsPublished = false;
+
   for (var r = 1; r < cfgValues.length; r++) {
     var k = String(cfgValues[r][0] || '').trim();
     var v = cfgValues[r][1];
     if (k === 'requireEmailOtp') {
       config[k] = String(v).toLowerCase() === 'true' || v === true;
+    } else if (k === 'awardsVotingOpen') {
+      awardsVotingOpen = String(v).toLowerCase() !== 'false' && v !== false;
+    } else if (k === 'awardsResultsPublished') {
+      awardsResultsPublished = String(v).toLowerCase() === 'true' || v === true;
     } else if (k) {
       config[k] = String(v || '');
     }
@@ -226,11 +274,52 @@ function readStateFromSpreadsheet_() {
     });
   }
 
+  var catValues = sheets.awardsCatsSheet.getDataRange().getValues();
+  var categories = [];
+  for (var c = 1; c < catValues.length; c++) {
+    var catId = String(catValues[c][0] || '').trim();
+    var catTitle = String(catValues[c][2] || '').trim();
+    if (!catId || !catTitle) continue;
+    categories.push({
+      id: catId,
+      emoji: String(catValues[c][1] || '🏆').trim() || '🏆',
+      title: catTitle,
+      description: String(catValues[c][3] || '').trim(),
+    });
+  }
+
+  var votesByVoter = {};
+  if (includeAllAwardsVotes || awardsResultsPublished) {
+    var voteValues = sheets.awardsVotesSheet.getDataRange().getValues();
+    for (var vr = 1; vr < voteValues.length; vr++) {
+      var vId = Number(voteValues[vr][0]);
+      if (!vId) continue;
+      var parsedChoices = {};
+      try {
+        parsedChoices = JSON.parse(String(voteValues[vr][5] || '{}')) || {};
+      } catch (_) {
+        parsedChoices = {};
+      }
+      votesByVoter[String(vId)] = {
+        finalized: voteValues[vr][2] === true || String(voteValues[vr][2]).toLowerCase() === 'true',
+        finalizedAt: voteValues[vr][3] ? String(voteValues[vr][3]) : null,
+        updatedAt: voteValues[vr][4] ? String(voteValues[vr][4]) : null,
+        choices: parsedChoices,
+      };
+    }
+  }
+
   return {
     version: 2,
     updatedAt: new Date().toISOString(),
     config: config,
     colleagues: colleagues,
+    awards: {
+      votingOpen: awardsVotingOpen,
+      resultsPublished: awardsResultsPublished,
+      categories: categories,
+      votesByVoter: votesByVoter,
+    },
   };
 }
 
@@ -793,5 +882,171 @@ function handleOrganizerAction_(payload) {
     return { ok: true, state: readStateFromSpreadsheet_() };
   }
 
+  if (sub === 'getAwardsState') {
+    return { ok: true, state: readStateFromSpreadsheet_({ includeAllAwardsVotes: true }) };
+  }
+
+  if (sub === 'updateAwardsSettings') {
+    if (data.votingOpen !== undefined) {
+      upsertConfigKey_('awardsVotingOpen', String(Boolean(data.votingOpen)));
+    }
+    if (data.resultsPublished !== undefined) {
+      upsertConfigKey_('awardsResultsPublished', String(Boolean(data.resultsPublished)));
+    }
+    if (Array.isArray(data.categories) && data.categories.length > 0) {
+      var sheets = ensureSheets_();
+      var catSheet = sheets.awardsCatsSheet;
+      catSheet.clearContents();
+      catSheet.appendRow(['ID', 'Emoji', 'Titulo', 'Descricao']);
+      var catRows = data.categories.map(function (c) {
+        return [
+          String(c.id || '').trim(),
+          String(c.emoji || '🏆').trim() || '🏆',
+          String(c.title || '').trim(),
+          String(c.description || '').trim(),
+        ];
+      });
+      catSheet.getRange(2, 1, catRows.length, 4).setValues(catRows);
+    }
+    return { ok: true, state: readStateFromSpreadsheet_({ includeAllAwardsVotes: true }) };
+  }
+
   return { ok: false, error: 'Subação administrativa desconhecida.' };
+}
+
+function upsertConfigKey_(key, value) {
+  var sheets = ensureSheets_();
+  var cfgValues = sheets.configSheet.getDataRange().getValues();
+  for (var r = 1; r < cfgValues.length; r++) {
+    if (String(cfgValues[r][0] || '').trim() === key) {
+      sheets.configSheet.getRange(r + 1, 2).setValue(String(value));
+      return;
+    }
+  }
+  sheets.configSheet.appendRow([key, String(value)]);
+}
+
+function handleGetMyAwardsVotes_(payload) {
+  var state = readStateFromSpreadsheet_({ includeAllAwardsVotes: true });
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var voter = null;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      voter = state.colleagues[i];
+      break;
+    }
+  }
+  if (!voter) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var rec = state.awards.votesByVoter[String(voter.id)] || {
+    finalized: false,
+    finalizedAt: null,
+    updatedAt: null,
+    choices: {},
+  };
+
+  return { ok: true, voterRecord: rec };
+}
+
+function handleSubmitAwardsVotes_(payload) {
+  var state = readStateFromSpreadsheet_({ includeAllAwardsVotes: true });
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var voter = null;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      voter = state.colleagues[i];
+      break;
+    }
+  }
+  if (!voter) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  if (!state.awards.votingOpen) {
+    return { ok: false, error: 'A votação do SUTI AWARDS está encerrada pela organização.' };
+  }
+
+  var existing = state.awards.votesByVoter[String(voter.id)];
+  if (existing && existing.finalized) {
+    return { ok: false, error: 'Seus votos no SUTI AWARDS já foram finalizados e não podem mais ser alterados.' };
+  }
+
+  var validCats = {};
+  for (var c = 0; c < state.awards.categories.length; c++) {
+    validCats[state.awards.categories[c].id] = true;
+  }
+  var validColleagues = {};
+  for (var j = 0; j < state.colleagues.length; j++) {
+    validColleagues[state.colleagues[j].id] = true;
+  }
+
+  var rawChoices = payload.choices || {};
+  var nextChoices = {};
+  for (var catId in rawChoices) {
+    if (!Object.prototype.hasOwnProperty.call(rawChoices, catId)) continue;
+    if (!validCats[catId]) continue;
+    var nomId = Number(rawChoices[catId]);
+    if (!nomId || !validColleagues[nomId]) continue;
+    if (nomId === voter.id) {
+      return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega da equipe.' };
+    }
+    nextChoices[catId] = nomId;
+  }
+
+  var finalize = Boolean(payload.finalize);
+  if (finalize) {
+    for (var k = 0; k < state.awards.categories.length; k++) {
+      var reqCat = state.awards.categories[k];
+      if (!nextChoices[reqCat.id]) {
+        return { ok: false, error: 'Vote em todas as categorias antes de finalizar (falta: ' + reqCat.title + ').' };
+      }
+    }
+  }
+
+  var now = new Date().toISOString();
+  var voterRecord = {
+    finalized: finalize,
+    finalizedAt: finalize ? now : null,
+    updatedAt: now,
+    choices: nextChoices,
+  };
+
+  var sheets = ensureSheets_();
+  var voteValues = sheets.awardsVotesSheet.getDataRange().getValues();
+  var targetRow = -1;
+  for (var vr = 1; vr < voteValues.length; vr++) {
+    if (Number(voteValues[vr][0]) === voter.id) {
+      targetRow = vr + 1;
+      break;
+    }
+  }
+
+  var rowData = [
+    voter.id,
+    voter.email,
+    finalize,
+    finalize ? now : '',
+    now,
+    JSON.stringify(nextChoices),
+  ];
+
+  if (targetRow > 0) {
+    sheets.awardsVotesSheet.getRange(targetRow, 1, 1, 6).setValues([rowData]);
+  } else {
+    sheets.awardsVotesSheet.appendRow(rowData);
+  }
+
+  return {
+    ok: true,
+    voterRecord: voterRecord,
+    state: readStateFromSpreadsheet_(),
+  };
 }

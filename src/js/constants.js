@@ -87,6 +87,66 @@ export const DEFAULT_CONFIG = Object.freeze({
   requireEmailOtp: false,
 });
 
+export const DEFAULT_AWARDS_CATEGORIES = [
+  {
+    id: 'cat_1',
+    emoji: '🔥',
+    title: 'Apagador de Incêndios',
+    description: 'Resolve a bomba de sexta-feira às 17h55 sem perder a pose.',
+  },
+  {
+    id: 'cat_2',
+    emoji: '🎙️',
+    title: 'Mudo na Call',
+    description: 'Fica falando com o microfone desligado até alguém avisar no chat.',
+  },
+  {
+    id: 'cat_3',
+    emoji: '☕',
+    title: 'Movido a Café',
+    description: 'Não responde nem "bom dia" antes da segunda xícara.',
+  },
+  {
+    id: 'cat_4',
+    emoji: '💻',
+    title: 'Na Minha Máquina Funciona',
+    description: 'A culpa é sempre do navegador, do cache ou do usuário.',
+  },
+  {
+    id: 'cat_5',
+    emoji: '🕵️',
+    title: 'Rei/Rainha do Ctrl+C / Ctrl+V',
+    description: 'Ninguém sabe de onde veio a solução, mas resolveu o chamado.',
+  },
+  {
+    id: 'cat_6',
+    emoji: '🧘',
+    title: 'Paciência de Jó',
+    description: 'Explica pela 15ª vez como limpar o cache com um sorriso no rosto.',
+  },
+  {
+    id: 'cat_7',
+    emoji: '📊',
+    title: 'Senhor(a) das Planilhas',
+    description: 'Se pudesse, rodava até o sistema operacional dentro do Excel.',
+  },
+  {
+    id: 'cat_8',
+    emoji: '⚡',
+    title: 'Já Tentou Reiniciar?',
+    description: 'A primeira e mais poderosa solução para 99% dos problemas.',
+  },
+];
+
+export function createInitialAwardsState() {
+  return {
+    votingOpen: true,
+    resultsPublished: false,
+    categories: DEFAULT_AWARDS_CATEGORIES.map((c) => ({ ...c })),
+    votesByVoter: {},
+  };
+}
+
 /**
  * Cria um objeto de estado inicial limpo com os 28 colaboradores sem resposta
  * (28 vagas reservadas + 7 vagas livres iniciais para acompanhantes = 35).
@@ -113,5 +173,6 @@ export function createInitialState() {
       finalizedAt: null,
       updatedAt: null,
     })),
+    awards: createInitialAwardsState(),
   };
 }

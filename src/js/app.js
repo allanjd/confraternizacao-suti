@@ -10,6 +10,7 @@ import {
   ATTENDANCE,
   COMPANION_PRICE,
   COMPANION_STATUS,
+  IS_HOMOLOG,
   MAX_CAPACITY,
   STORAGE_KEY,
   createInitialState,

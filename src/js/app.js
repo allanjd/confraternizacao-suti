@@ -2293,6 +2293,8 @@ function openAwardsVoteModal(categoryId) {
       .join('');
   }
 
+  $('awards-modal-selection-view').classList.remove('is-hidden');
+  $('awards-modal-loading-view').classList.add('is-hidden');
   $('awards-vote-modal').classList.remove('is-hidden');
   document.body.classList.add('modal-open');
 }
@@ -2303,6 +2305,8 @@ function closeAwardsVoteModal(force = false) {
   activeAwardsModalCategoryId = null;
   selectedAwardsModalNomineeId = null;
   $('awards-vote-modal').classList.add('is-hidden');
+  $('awards-modal-selection-view').classList.remove('is-hidden');
+  $('awards-modal-loading-view').classList.add('is-hidden');
   document.body.classList.remove('modal-open');
 }
 
@@ -2326,12 +2330,9 @@ async function confirmAwardsVote() {
     return;
   }
 
-  const confirmBtn = $('btn-confirm-awards-vote');
-  const cancelBtn = $('btn-cancel-awards-modal');
   awardsModalBusy = true;
-  confirmBtn.disabled = true;
-  confirmBtn.textContent = 'Registrando voto...';
-  cancelBtn.disabled = true;
+  $('awards-modal-selection-view').classList.add('is-hidden');
+  $('awards-modal-loading-view').classList.remove('is-hidden');
 
   try {
     if (hasRemoteBackend()) {
@@ -2349,6 +2350,8 @@ async function confirmAwardsVote() {
           switchMainView('colleague');
           return;
         }
+        $('awards-modal-loading-view').classList.add('is-hidden');
+        $('awards-modal-selection-view').classList.remove('is-hidden');
         setAlert($('awards-modal-error'), errMsg);
         showToast(errMsg, 'danger');
         return;
@@ -2374,16 +2377,17 @@ async function confirmAwardsVote() {
         commitState(localRes.state);
       }
     } else {
-      if (!commitState(localRes.state)) return;
+      if (!commitState(localRes.state)) {
+        $('awards-modal-loading-view').classList.add('is-hidden');
+        $('awards-modal-selection-view').classList.remove('is-hidden');
+        return;
+      }
     }
 
     closeAwardsVoteModal(true);
     showToast('Voto registrado com sucesso! 🏆', 'success');
   } finally {
     awardsModalBusy = false;
-    confirmBtn.disabled = false;
-    confirmBtn.textContent = 'Confirmar Voto';
-    cancelBtn.disabled = false;
   }
 }
 

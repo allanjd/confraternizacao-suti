@@ -3526,32 +3526,41 @@ body.modal-open {
     aria-labelledby="awards-modal-title"
   >
     <div class="modal-dialog">
-      <div class="modal-header">
-        <div class="modal-title-with-icon">
-          <span class="awards-cat-emoji" id="awards-modal-emoji" aria-hidden="true">🏆</span>
-          <div>
-            <h3 id="awards-modal-title">Votar na Categoria</h3>
-            <p class="awards-modal-subtitle" id="awards-modal-desc"></p>
+      <div id="awards-modal-selection-view">
+        <div class="modal-header">
+          <div class="modal-title-with-icon">
+            <span class="awards-cat-emoji" id="awards-modal-emoji" aria-hidden="true">🏆</span>
+            <div>
+              <h3 id="awards-modal-title">Votar na Categoria</h3>
+              <p class="awards-modal-subtitle" id="awards-modal-desc"></p>
+            </div>
           </div>
-        </div>
-        <button type="button" class="icon-btn" id="btn-close-awards-modal" aria-label="Fechar modal">&times;</button>
-      </div>
-
-      <div class="modal-body form-stack">
-        <div class="alert alert-warning awards-modal-notice">
-          Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+          <button type="button" class="icon-btn" id="btn-close-awards-modal" aria-label="Fechar modal">&times;</button>
         </div>
 
-        <div class="awards-candidates-list" id="awards-modal-candidates-list" role="radiogroup" aria-label="Colegas confirmados"></div>
+        <div class="modal-body form-stack">
+          <div class="alert alert-warning awards-modal-notice">
+            Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+          </div>
 
-        <div class="alert alert-danger is-hidden" id="awards-modal-error" role="alert"></div>
+          <div class="awards-candidates-list" id="awards-modal-candidates-list" role="radiogroup" aria-label="Colegas confirmados"></div>
+
+          <div class="alert alert-danger is-hidden" id="awards-modal-error" role="alert"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-awards-modal">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="btn-confirm-awards-vote" disabled>
+            Confirmar Voto
+          </button>
+        </div>
       </div>
 
-      <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" id="btn-cancel-awards-modal">Cancelar</button>
-        <button type="button" class="btn btn-primary" id="btn-confirm-awards-vote" disabled>
-          Confirmar Voto
-        </button>
+      <div id="awards-modal-loading-view" class="finalize-loading-view is-hidden" role="status" aria-live="polite">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h3>Registrando seu voto...</h3>
+        <p>Computando voto anônimo na planilha Google Sheets...</p>
+        <span class="finalize-loading-hint">Aguarde um instante, não feche esta janela.</span>
       </div>
     </div>
   </div>
@@ -8225,6 +8234,8 @@ function openAwardsVoteModal(categoryId) {
       .join('');
   }
 
+  $('awards-modal-selection-view').classList.remove('is-hidden');
+  $('awards-modal-loading-view').classList.add('is-hidden');
   $('awards-vote-modal').classList.remove('is-hidden');
   document.body.classList.add('modal-open');
 }
@@ -8235,6 +8246,8 @@ function closeAwardsVoteModal(force = false) {
   activeAwardsModalCategoryId = null;
   selectedAwardsModalNomineeId = null;
   $('awards-vote-modal').classList.add('is-hidden');
+  $('awards-modal-selection-view').classList.remove('is-hidden');
+  $('awards-modal-loading-view').classList.add('is-hidden');
   document.body.classList.remove('modal-open');
 }
 
@@ -8258,12 +8271,9 @@ async function confirmAwardsVote() {
     return;
   }
 
-  const confirmBtn = $('btn-confirm-awards-vote');
-  const cancelBtn = $('btn-cancel-awards-modal');
   awardsModalBusy = true;
-  confirmBtn.disabled = true;
-  confirmBtn.textContent = 'Registrando voto...';
-  cancelBtn.disabled = true;
+  $('awards-modal-selection-view').classList.add('is-hidden');
+  $('awards-modal-loading-view').classList.remove('is-hidden');
 
   try {
     if (hasRemoteBackend()) {
@@ -8281,6 +8291,8 @@ async function confirmAwardsVote() {
           switchMainView('colleague');
           return;
         }
+        $('awards-modal-loading-view').classList.add('is-hidden');
+        $('awards-modal-selection-view').classList.remove('is-hidden');
         setAlert($('awards-modal-error'), errMsg);
         showToast(errMsg, 'danger');
         return;
@@ -8306,16 +8318,17 @@ async function confirmAwardsVote() {
         commitState(localRes.state);
       }
     } else {
-      if (!commitState(localRes.state)) return;
+      if (!commitState(localRes.state)) {
+        $('awards-modal-loading-view').classList.add('is-hidden');
+        $('awards-modal-selection-view').classList.remove('is-hidden');
+        return;
+      }
     }
 
     closeAwardsVoteModal(true);
     showToast('Voto registrado com sucesso! 🏆', 'success');
   } finally {
     awardsModalBusy = false;
-    confirmBtn.disabled = false;
-    confirmBtn.textContent = 'Confirmar Voto';
-    cancelBtn.disabled = false;
   }
 }
 

@@ -1243,6 +1243,70 @@
     </div>
   </div>
 
+  <!-- Modal: Adicionar Acompanhante Extra -->
+  <div
+    class="modal-backdrop is-hidden"
+    id="extra-companion-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="extra-companion-modal-title"
+  >
+    <div class="modal-dialog modal-confirm">
+      <div id="extra-companion-modal-form-view">
+        <div class="modal-header">
+          <div class="modal-title-with-icon">
+            <span class="modal-icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="8.5" cy="7" r="4"/>
+                <line x1="20" y1="8" x2="20" y2="14"/>
+                <line x1="23" y1="11" x2="17" y2="11"/>
+              </svg>
+            </span>
+            <h3 id="extra-companion-modal-title">Adicionar Acompanhante Extra</h3>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-extra-modal" aria-label="Fechar modal">&times;</button>
+        </div>
+
+        <form id="extra-companion-form">
+          <div class="modal-body form-stack">
+            <p class="finalize-modal-lead">
+              Ao confirmar, <strong>1 vaga será reservada imediatamente</strong> para o seu acompanhante extra (R$ 45,00). Em seguida, basta anexar o comprovante Pix na sua lista.
+            </p>
+
+            <div class="form-field">
+              <label for="extra-companion-name-input">Nome completo do acompanhante extra</label>
+              <input
+                type="text"
+                id="extra-companion-name-input"
+                placeholder="Ex.: Maria Oliveira"
+                required
+                minlength="3"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="alert alert-danger is-hidden" id="extra-companion-modal-error" role="alert"></div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" id="btn-cancel-extra-modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="btn-submit-extra-modal">
+              Reservar Vaga Extra
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div id="extra-companion-modal-loading-view" class="finalize-loading-view is-hidden" role="status" aria-live="polite">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h3>Reservando vaga extra...</h3>
+        <p>Registrando reserva na planilha Google Sheets...</p>
+        <span class="finalize-loading-hint">Aguarde um instante, não feche esta janela.</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Container de Notificações (Toasts) -->
   <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
 

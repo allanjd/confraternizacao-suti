@@ -11,13 +11,17 @@ import {
 } from '../src/js/constants.js';
 import {
   buildNotificationEmailData,
+  castAwardsCategoryVote,
+  computeAwardsResults,
   computeDashboardMetrics,
   finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
+  getEligibleAwardsNominees,
   replaceCancelledCompanionReceipt,
   setColleagueFinalizedStatus,
   setCompanionPaymentStatus,
+  updateAwardsSettings,
   updateColleagueRsvp,
   updateColleaguesDirectory,
   validateAndNormalizeImportedState,
@@ -391,3 +395,130 @@ test('Importação JSON bloqueia estados inválidos que ultrapassem 35 vagas ocu
   assert.equal(res.ok, false);
   assert.match(res.error, /excedendo o máximo de 35/i);
 });
+
+test('SUTI AWARDS permite voto anônimo por categoria, aceita apenas indicados confirmados e trava voto duplicado por timestamp', () => {
+  let state = createInitialState();
+  const catIds = state.awards.categories.map((c) => c.id);
+
+  // Colaborador #3 confirma presença ("vou"); #2 marca "nao_vou"; #1 fica "sem_resposta"
+  state = updateColleagueRsvp(
+    state,
+    3,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+  state = updateColleagueRsvp(
+    state,
+    2,
+    { attendance: ATTENDANCE.NO, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+
+  // Lista de elegíveis para #1 contém APENAS o #3 (confirmado), excluindo #1 e #2
+  const eligibleFor1 = getEligibleAwardsNominees(state, 1);
+  assert.deepEqual(
+    eligibleFor1.map((c) => c.id),
+    [3]
+  );
+
+  // Tentar votar em quem NÃO confirmou (#2) -> bloqueado
+  const unconfirmedVote = castAwardsCategoryVote(state, 1, catIds[0], 2);
+  assert.equal(unconfirmedVote.ok, false);
+  assert.match(unconfirmedVote.error, /confirmaram presença/i);
+
+  // Tentar votar em si mesmo (#3 votando em #3) -> bloqueado
+  const selfVote = castAwardsCategoryVote(state, 3, catIds[0], 3);
+  assert.equal(selfVote.ok, false);
+  assert.match(selfVote.error, /si mesmo/i);
+
+  // Colaborador #2 (que marcou "nao_vou") PODE votar normalmente em #3 (confirmado) na categoria 0
+  const v2 = castAwardsCategoryVote(state, 2, catIds[0], 3);
+  assert.equal(v2.ok, true);
+  assert.ok(v2.votedAt);
+  state = v2.state;
+
+  // Colaborador #1 ("sem_resposta") também vota em #3 na categoria 0
+  const v1 = castAwardsCategoryVote(state, 1, catIds[0], 3);
+  assert.equal(v1.ok, true);
+  state = v1.state;
+
+  // Tentar votar novamente na MESMA categoria -> bloqueado pelo timestamp
+  const dupVote = castAwardsCategoryVote(state, 1, catIds[0], 3);
+  assert.equal(dupVote.ok, false);
+  assert.match(dupVote.error, /já registrou seu voto/i);
+
+  // Votação é opcional por categoria: não precisa votar nas outras 7 para contabilizar
+  const tally = computeAwardsResults(state);
+  assert.equal(tally.totalVotersParticipated, 2);
+  assert.equal(tally.categories[0].ranking[0].colleagueId, 3);
+  assert.equal(tally.categories[0].ranking[0].votes, 2);
+  assert.equal(tally.categories[0].ranking[0].percentage, 100);
+  assert.equal(tally.categories[1].totalVotes, 0);
+
+  // Garante que não existe nenhum campo ligando votante a indicado
+  assert.equal(state.awards.votesByVoter, undefined);
+  assert.ok(state.awards.votedCategoriesByVoter['1'][catIds[0]]);
+
+  // Organizador pode revelar resultados e encerrar votação
+  const upd = updateAwardsSettings(state, { votingOpen: false, resultsPublished: true });
+  assert.equal(upd.ok, true);
+  assert.equal(upd.state.awards.votingOpen, false);
+  assert.equal(upd.state.awards.resultsPublished, true);
+});
+
+test('Smoke test: src/js/app.js inicializa sem ReferenceError ou IDs ausentes no DOM', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const noop = () => {};
+  const makeEl = (id) => ({
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    checked: false,
+    disabled: false,
+    type: 'text',
+    style: {},
+    dataset: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    setAttribute: noop,
+    addEventListener: noop,
+    focus: noop,
+    select: noop,
+    querySelector: () => makeEl('q'),
+    querySelectorAll: () => [],
+  });
+  const els = new Map();
+  globalThis.window = {
+    location: {
+      pathname: '/confraternizacao-suti/homolog/',
+      origin: 'https://allanjd.github.io',
+      href: 'https://allanjd.github.io/confraternizacao-suti/homolog/',
+    },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    addEventListener: noop,
+    setTimeout: () => 1,
+    clearTimeout: noop,
+    confirm: () => true,
+  };
+  globalThis.document = {
+    title: '',
+    body: { classList: { add: noop, remove: noop, toggle: noop } },
+    getElementById: (id) => {
+      if (!ids.has(id)) return null;
+      if (!els.has(id)) els.set(id, makeEl(id));
+      return els.get(id);
+    },
+    querySelectorAll: () => [],
+    addEventListener: noop,
+    createElement: () => makeEl('created'),
+  };
+  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ ok: false, error: 'stub' }) });
+
+  await import('../src/js/app.js');
+  assert.ok(globalThis.document.title.includes('Confraternização da Equipe SUTI'));
+  assert.ok(els.get('sync-indicator-text').textContent.length > 0);
+});
+

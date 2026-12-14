@@ -13,6 +13,7 @@ import {
   COMPANION_STATUS,
   DEFAULT_CONFIG,
   MAX_CAPACITY,
+  createInitialAwardsState,
   formatTxId,
 } from './constants.js';
 
@@ -851,6 +852,291 @@ export function validateAndNormalizeImportedState(rawData) {
       updatedAt: rawData.updatedAt || new Date().toISOString(),
       config: normalizedConfig,
       colleagues: normalizedColleagues,
+      awards: normalizeAwardsState(rawData.awards, normalizedColleagues),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Módulo SUTI AWARDS (Votação entre Colaboradores)
+// ---------------------------------------------------------------------------
+
+/**
+ * Normaliza o estado do módulo SUTI AWARDS mantendo retrocompatibilidade
+ * com estados antigos que ainda não possuíam a propriedade `awards`.
+ */
+export function normalizeAwardsState(rawAwards, colleagues = []) {
+  const defaults = createInitialAwardsState();
+  if (!rawAwards || typeof rawAwards !== 'object') {
+    return defaults;
+  }
+
+  const validColleagueIds = new Set(colleagues.map((c) => Number(c.id)));
+  const rawCats = Array.isArray(rawAwards.categories) ? rawAwards.categories : defaults.categories;
+  const seenCatIds = new Set();
+  const categories = [];
+
+  for (const cat of rawCats) {
+    if (!cat || typeof cat !== 'object') continue;
+    const id = String(cat.id || '').trim() || `cat_${categories.length + 1}`;
+    const title = String(cat.title || '').trim();
+    if (!title || seenCatIds.has(id)) continue;
+    seenCatIds.add(id);
+    categories.push({
+      id,
+      emoji: String(cat.emoji || '🏆').trim() || '🏆',
+      title,
+      description: String(cat.description || '').trim(),
+    });
+  }
+
+  const validCatIds = new Set(categories.map((c) => c.id));
+
+  const rawCounts =
+    rawAwards.countsByCategory && typeof rawAwards.countsByCategory === 'object' ? rawAwards.countsByCategory : {};
+  const countsByCategory = {};
+  for (const [catId, nomineeMap] of Object.entries(rawCounts)) {
+    if (!validCatIds.has(catId) || !nomineeMap || typeof nomineeMap !== 'object') continue;
+    const cleanMap = {};
+    for (const [rawNomId, rawQty] of Object.entries(nomineeMap)) {
+      const nomId = Number(rawNomId);
+      const qty = Math.floor(Number(rawQty) || 0);
+      if (!Number.isInteger(nomId) || qty <= 0) continue;
+      if (validColleagueIds.size > 0 && !validColleagueIds.has(nomId)) continue;
+      cleanMap[String(nomId)] = qty;
+    }
+    if (Object.keys(cleanMap).length > 0) {
+      countsByCategory[catId] = cleanMap;
+    }
+  }
+
+  const rawParticipation =
+    rawAwards.votedCategoriesByVoter && typeof rawAwards.votedCategoriesByVoter === 'object'
+      ? rawAwards.votedCategoriesByVoter
+      : {};
+  const votedCategoriesByVoter = {};
+  for (const [rawVoterId, catTimestamps] of Object.entries(rawParticipation)) {
+    const voterId = Number(rawVoterId);
+    if (!Number.isInteger(voterId) || (validColleagueIds.size > 0 && !validColleagueIds.has(voterId))) continue;
+    if (!catTimestamps || typeof catTimestamps !== 'object') continue;
+    const cleanCats = {};
+    for (const [catId, ts] of Object.entries(catTimestamps)) {
+      if (!validCatIds.has(catId) || !ts) continue;
+      cleanCats[catId] = String(ts);
+    }
+    if (Object.keys(cleanCats).length > 0) {
+      votedCategoriesByVoter[String(voterId)] = cleanCats;
+    }
+  }
+
+  return {
+    votingOpen: rawAwards.votingOpen !== undefined ? Boolean(rawAwards.votingOpen) : true,
+    resultsPublished: Boolean(rawAwards.resultsPublished),
+    categories,
+    countsByCategory,
+    votedCategoriesByVoter,
+  };
+}
+
+/**
+ * Retorna a lista de colegas elegíveis para receber voto de um votante:
+ * - Apenas quem confirmou presença ("vou").
+ * - Exclui o próprio votante (sem autovoto).
+ */
+export function getEligibleAwardsNominees(state, voterId) {
+  return state.colleagues
+    .filter((c) => c.attendance === ATTENDANCE.YES && c.id !== voterId)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/**
+ * Registra o voto anônimo de um colaborador em UMA categoria específica.
+ * Regras:
+ * - Todos os 28 colaboradores cadastrados podem votar (independente de ir ou não).
+ * - Só podem receber votos colegas que confirmaram presença ("vou"), excluindo autovoto.
+ * - Não grava quem votou em quem: incrementa apenas a contagem da categoria/indicado e
+ *   registra o timestamp de participação do votante naquela categoria para impedir voto duplicado.
+ */
+export function castAwardsCategoryVote(state, voterId, categoryId, nomineeId) {
+  const voter = state.colleagues.find((c) => c.id === voterId);
+  if (!voter) {
+    return { ok: false, error: 'Colaborador não encontrado na lista oficial.' };
+  }
+
+  const awards = normalizeAwardsState(state.awards, state.colleagues);
+  if (!awards.votingOpen) {
+    return { ok: false, error: 'A votação do SUTI AWARDS está encerrada pela organização.' };
+  }
+
+  const category = awards.categories.find((c) => c.id === categoryId);
+  if (!category) {
+    return { ok: false, error: 'Categoria não encontrada.' };
+  }
+
+  const voterKey = String(voterId);
+  const existingParticipation = awards.votedCategoriesByVoter[voterKey] || {};
+  if (existingParticipation[categoryId]) {
+    return {
+      ok: false,
+      error: `Você já registrou seu voto em "${category.title}". Não é permitido votar mais de uma vez na mesma categoria.`,
+    };
+  }
+
+  const targetId = Number(nomineeId);
+  const nominee = state.colleagues.find((c) => c.id === targetId);
+  if (!nominee) {
+    return { ok: false, error: 'Indicado selecionado não pertence à lista oficial dos 28 colaboradores.' };
+  }
+  if (nominee.id === voterId) {
+    return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega confirmado.' };
+  }
+  if (nominee.attendance !== ATTENDANCE.YES) {
+    return {
+      ok: false,
+      error: 'Só podem receber votos colegas que confirmaram presença na confraternização.',
+    };
+  }
+
+  const now = new Date().toISOString();
+  const prevCatCounts = awards.countsByCategory[categoryId] || {};
+  const nomineeKey = String(targetId);
+
+  const nextCountsByCategory = {
+    ...awards.countsByCategory,
+    [categoryId]: {
+      ...prevCatCounts,
+      [nomineeKey]: (prevCatCounts[nomineeKey] || 0) + 1,
+    },
+  };
+
+  const nextVotedByVoter = {
+    ...awards.votedCategoriesByVoter,
+    [voterKey]: {
+      ...existingParticipation,
+      [categoryId]: now,
+    },
+  };
+
+  return {
+    ok: true,
+    votedAt: now,
+    voterParticipation: nextVotedByVoter[voterKey],
+    state: {
+      ...state,
+      updatedAt: now,
+      awards: {
+        ...awards,
+        countsByCategory: nextCountsByCategory,
+        votedCategoriesByVoter: nextVotedByVoter,
+      },
+    },
+  };
+}
+
+/**
+ * Calcula a apuração completa do SUTI AWARDS por categoria (apenas contagens anônimas).
+ */
+export function computeAwardsResults(state) {
+  const awards = normalizeAwardsState(state.awards, state.colleagues);
+  const colleagueById = new Map(state.colleagues.map((c) => [c.id, c]));
+
+  const participantKeys = Object.keys(awards.votedCategoriesByVoter).filter(
+    (k) => Object.keys(awards.votedCategoriesByVoter[k] || {}).length > 0
+  );
+
+  const categoriesResults = awards.categories.map((cat) => {
+    const catCounts = awards.countsByCategory[cat.id] || {};
+    let totalVotes = 0;
+
+    for (const [nomKey, qty] of Object.entries(catCounts)) {
+      if (!colleagueById.has(Number(nomKey))) continue;
+      totalVotes += Number(qty) || 0;
+    }
+
+    const ranking = Object.entries(catCounts)
+      .filter(([nomKey, qty]) => colleagueById.has(Number(nomKey)) && Number(qty) > 0)
+      .map(([nomKey, qty]) => {
+        const nomId = Number(nomKey);
+        const person = colleagueById.get(nomId);
+        const votes = Number(qty);
+        return {
+          colleagueId: nomId,
+          name: person.name,
+          txId: person.txId,
+          votes,
+          percentage: totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name, 'pt-BR'));
+
+    return {
+      ...cat,
+      totalVotes,
+      ranking,
+    };
+  });
+
+  return {
+    votingOpen: awards.votingOpen,
+    resultsPublished: awards.resultsPublished,
+    totalVotersParticipated: participantKeys.length,
+    categories: categoriesResults,
+  };
+}
+
+/**
+ * Atualiza configurações e categorias do SUTI AWARDS (exclusivo do Organizador).
+ */
+export function updateAwardsSettings(state, updates = {}) {
+  const awards = normalizeAwardsState(state.awards, state.colleagues);
+
+  let nextCategories = awards.categories;
+  if (updates.categories !== undefined) {
+    if (!Array.isArray(updates.categories) || updates.categories.length === 0) {
+      return { ok: false, error: 'Mantenha pelo menos 1 categoria ativa no SUTI AWARDS.' };
+    }
+    const seen = new Set();
+    const cleaned = [];
+    for (let i = 0; i < updates.categories.length; i += 1) {
+      const item = updates.categories[i];
+      const title = String(item?.title || '').trim();
+      if (title.length < 3) {
+        return { ok: false, error: `Informe um título com pelo menos 3 caracteres para a categoria #${i + 1}.` };
+      }
+      let id = String(item?.id || '').trim() || `cat_${Date.now()}_${i + 1}`;
+      while (seen.has(id)) {
+        id = `${id}_${i + 1}`;
+      }
+      seen.add(id);
+      cleaned.push({
+        id,
+        emoji: String(item?.emoji || '🏆').trim() || '🏆',
+        title,
+        description: String(item?.description || '').trim(),
+      });
+    }
+    nextCategories = cleaned;
+  }
+
+  const now = new Date().toISOString();
+  const nextAwards = normalizeAwardsState(
+    {
+      ...awards,
+      votingOpen: updates.votingOpen !== undefined ? Boolean(updates.votingOpen) : awards.votingOpen,
+      resultsPublished:
+        updates.resultsPublished !== undefined ? Boolean(updates.resultsPublished) : awards.resultsPublished,
+      categories: nextCategories,
+    },
+    state.colleagues
+  );
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      updatedAt: now,
+      awards: nextAwards,
     },
   };
 }

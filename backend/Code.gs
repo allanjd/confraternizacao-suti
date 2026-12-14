@@ -16,12 +16,30 @@ var MAX_CAPACITY = 35;
 var COLLEAGUE_COUNT = 28;
 var SHEET_GUESTS = 'Convidados';
 var SHEET_CONFIG = 'Config';
+var SHEET_AWARDS_CATS = 'AwardsCategorias';
+var SHEET_AWARDS_COUNTS = 'AwardsContagem';
+var SHEET_AWARDS_PARTICIPATION = 'AwardsParticipacao';
 var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI';
+
+var DEFAULT_AWARDS_CATEGORIES_GS = [
+  ['cat_1', '🔍', 'Troféu Google (Oráculo da SUTI)', 'Quando ninguém sabe onde está o erro, encontra a resposta em segundos.'],
+  ['cat_2', '🛡️', 'Troféu Firewall (Guardião Supremo do GLPI)', 'Nenhuma demanda sem chamado aberto passa pela sua barreira.'],
+  ['cat_3', '⚡', 'Troféu Processador (Núcleo Multi-Thread)', 'Roda dez projetos, três reuniões e um chamado crítico ao mesmo tempo sem travar.'],
+  ['cat_4', '👻', 'Troféu Erro 404 (Entidade Fantasma)', 'Mestre do modo furtivo: some do radar e reaparece quando ninguém espera, pronto para a missão.'],
+  ['cat_5', '📞', 'Troféu Alô, SUTI? (Guardião do Ramal)', 'Sempre na linha de frente atendendo, orientando e resolvendo com agilidade no HelpDesk.'],
+  ['cat_6', '⌨️', 'Troféu sudo Contestador (Especialista em Override)', 'Abre um pull request até para as ideias da chefia, com argumentos e espírito de equipe.'],
+  ['cat_7', '🎥', 'Troféu Google Meet (Senhor das Videoconferências)', 'Campeão de chamadas no Meet: sempre tem um link pronto e a clássica pergunta: Estão me ouvindo?'],
+  ['cat_8', '☕', 'Troféu Java (Entidade Movida a Cafeína)', 'Enquanto os servidores precisam de energia elétrica, seu combustível oficial é o café.'],
+  ['cat_9', '⏰', 'Troféu 24/7 (Sentinela Ininterrupta)', 'Sempre conectado e pronto para ajudar. Até hoje ninguém encontrou seu botão de desligar.'],
+  ['cat_10', '😂', 'Troféu GIF & Meme (Mestre do Caos Cômico)', 'Tem uma figurinha, meme ou GIF para qualquer situação. Seu acervo é patrimônio da SUTI.'],
+  ['cat_11', '📑', 'Troféu SIGADOC (Arquimago dos Processos)', 'Domina despachos, assinaturas e tramitações. Nenhum processo se perde sob sua supervisão.'],
+  ['cat_12', '🔗', 'Troféu Bluetooth (Conector Supremo de Equipes)', 'Conhece todo mundo e consegue realizar um pareamento com praticamente qualquer setor da SEDUC.'],
+];
 
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: 'Confraternização SUTI API v3',
+    service: 'Confraternização SUTI API v5 (SUTI Awards Anônimo)',
     timestamp: new Date().toISOString(),
   });
 }
@@ -44,7 +62,11 @@ function doPost(e) {
       return jsonResponse(handleVerifyOtp_(payload.email, payload.code));
     }
 
-    // Operações de escrita usam trava atômica para garantir o limite rigoroso de 35 vagas
+    if (action === 'getMyAwardsParticipation') {
+      return jsonResponse(handleGetMyAwardsParticipation_(payload));
+    }
+
+    // Operações de escrita usam trava atômica para garantir integridade
     lock.waitLock(15000);
 
     if (action === 'submitRsvp') {
@@ -61,6 +83,10 @@ function doPost(e) {
 
     if (action === 'withdrawAttendance') {
       return jsonResponse(handleWithdrawAttendance_(payload));
+    }
+
+    if (action === 'castAwardsVote') {
+      return jsonResponse(handleCastAwardsVote_(payload));
     }
 
     if (action === 'organizerAction') {
@@ -157,10 +183,37 @@ function ensureSheets_() {
     guestsSheet.getRange(2, 1, rows.length, 17).setValues(rows);
   }
 
-  return { guestsSheet: guestsSheet, configSheet: configSheet };
+  var awardsCatsSheet = ss.getSheetByName(SHEET_AWARDS_CATS);
+  if (!awardsCatsSheet) {
+    awardsCatsSheet = ss.insertSheet(SHEET_AWARDS_CATS);
+    awardsCatsSheet.appendRow(['ID', 'Emoji', 'Titulo', 'Descricao']);
+    awardsCatsSheet.getRange(2, 1, DEFAULT_AWARDS_CATEGORIES_GS.length, 4).setValues(DEFAULT_AWARDS_CATEGORIES_GS);
+  }
+
+  var awardsCountsSheet = ss.getSheetByName(SHEET_AWARDS_COUNTS);
+  if (!awardsCountsSheet) {
+    awardsCountsSheet = ss.insertSheet(SHEET_AWARDS_COUNTS);
+    awardsCountsSheet.appendRow(['CategoryID', 'NomineeID', 'NomineeName', 'Votos']);
+  }
+
+  var awardsPartSheet = ss.getSheetByName(SHEET_AWARDS_PARTICIPATION);
+  if (!awardsPartSheet) {
+    awardsPartSheet = ss.insertSheet(SHEET_AWARDS_PARTICIPATION);
+    awardsPartSheet.appendRow(['VoterID', 'CategoryID', 'VotadoEm']);
+  }
+
+  return {
+    guestsSheet: guestsSheet,
+    configSheet: configSheet,
+    awardsCatsSheet: awardsCatsSheet,
+    awardsCountsSheet: awardsCountsSheet,
+    awardsPartSheet: awardsPartSheet,
+  };
 }
 
-function readStateFromSpreadsheet_() {
+function readStateFromSpreadsheet_(options) {
+  var opts = options || {};
+  var includeAllAwardsVotes = Boolean(opts.includeAllAwardsVotes);
   var sheets = ensureSheets_();
   var cfgValues = sheets.configSheet.getDataRange().getValues();
   var config = {
@@ -177,11 +230,18 @@ function readStateFromSpreadsheet_() {
     requireEmailOtp: true,
   };
 
+  var awardsVotingOpen = true;
+  var awardsResultsPublished = false;
+
   for (var r = 1; r < cfgValues.length; r++) {
     var k = String(cfgValues[r][0] || '').trim();
     var v = cfgValues[r][1];
     if (k === 'requireEmailOtp') {
       config[k] = String(v).toLowerCase() === 'true' || v === true;
+    } else if (k === 'awardsVotingOpen') {
+      awardsVotingOpen = String(v).toLowerCase() !== 'false' && v !== false;
+    } else if (k === 'awardsResultsPublished') {
+      awardsResultsPublished = String(v).toLowerCase() === 'true' || v === true;
     } else if (k) {
       config[k] = String(v || '');
     }
@@ -226,11 +286,58 @@ function readStateFromSpreadsheet_() {
     });
   }
 
+  var catValues = sheets.awardsCatsSheet.getDataRange().getValues();
+  var categories = [];
+  for (var c = 1; c < catValues.length; c++) {
+    var catId = String(catValues[c][0] || '').trim();
+    var catTitle = String(catValues[c][2] || '').trim();
+    if (!catId || !catTitle) continue;
+    categories.push({
+      id: catId,
+      emoji: String(catValues[c][1] || '🏆').trim() || '🏆',
+      title: catTitle,
+      description: String(catValues[c][3] || '').trim(),
+    });
+  }
+
+  var countsByCategory = {};
+  if (includeAllAwardsVotes || awardsResultsPublished) {
+    var countValues = sheets.awardsCountsSheet.getDataRange().getValues();
+    for (var cr = 1; cr < countValues.length; cr++) {
+      var cCatId = String(countValues[cr][0] || '').trim();
+      var cNomId = Number(countValues[cr][1]);
+      var cQty = Math.floor(Number(countValues[cr][3]) || 0);
+      if (!cCatId || !cNomId || cQty <= 0) continue;
+      if (!countsByCategory[cCatId]) countsByCategory[cCatId] = {};
+      countsByCategory[cCatId][String(cNomId)] = cQty;
+    }
+  }
+
+  var votedCategoriesByVoter = {};
+  if (includeAllAwardsVotes) {
+    var partValues = sheets.awardsPartSheet.getDataRange().getValues();
+    for (var pr = 1; pr < partValues.length; pr++) {
+      var pVoterId = Number(partValues[pr][0]);
+      var pCatId = String(partValues[pr][1] || '').trim();
+      var pTs = partValues[pr][2] ? String(partValues[pr][2]) : '';
+      if (!pVoterId || !pCatId || !pTs) continue;
+      if (!votedCategoriesByVoter[String(pVoterId)]) votedCategoriesByVoter[String(pVoterId)] = {};
+      votedCategoriesByVoter[String(pVoterId)][pCatId] = pTs;
+    }
+  }
+
   return {
     version: 2,
     updatedAt: new Date().toISOString(),
     config: config,
     colleagues: colleagues,
+    awards: {
+      votingOpen: awardsVotingOpen,
+      resultsPublished: awardsResultsPublished,
+      categories: categories,
+      countsByCategory: countsByCategory,
+      votedCategoriesByVoter: votedCategoriesByVoter,
+    },
   };
 }
 
@@ -793,5 +900,161 @@ function handleOrganizerAction_(payload) {
     return { ok: true, state: readStateFromSpreadsheet_() };
   }
 
+  if (sub === 'getAwardsState') {
+    return { ok: true, state: readStateFromSpreadsheet_({ includeAllAwardsVotes: true }) };
+  }
+
+  if (sub === 'updateAwardsSettings') {
+    if (data.votingOpen !== undefined) {
+      upsertConfigKey_('awardsVotingOpen', String(Boolean(data.votingOpen)));
+    }
+    if (data.resultsPublished !== undefined) {
+      upsertConfigKey_('awardsResultsPublished', String(Boolean(data.resultsPublished)));
+    }
+    if (Array.isArray(data.categories) && data.categories.length > 0) {
+      var sheets = ensureSheets_();
+      var catSheet = sheets.awardsCatsSheet;
+      catSheet.clearContents();
+      catSheet.appendRow(['ID', 'Emoji', 'Titulo', 'Descricao']);
+      var catRows = data.categories.map(function (c) {
+        return [
+          String(c.id || '').trim(),
+          String(c.emoji || '🏆').trim() || '🏆',
+          String(c.title || '').trim(),
+          String(c.description || '').trim(),
+        ];
+      });
+      catSheet.getRange(2, 1, catRows.length, 4).setValues(catRows);
+    }
+    return { ok: true, state: readStateFromSpreadsheet_({ includeAllAwardsVotes: true }) };
+  }
+
   return { ok: false, error: 'Subação administrativa desconhecida.' };
+}
+
+function upsertConfigKey_(key, value) {
+  var sheets = ensureSheets_();
+  var cfgValues = sheets.configSheet.getDataRange().getValues();
+  for (var r = 1; r < cfgValues.length; r++) {
+    if (String(cfgValues[r][0] || '').trim() === key) {
+      sheets.configSheet.getRange(r + 1, 2).setValue(String(value));
+      return;
+    }
+  }
+  sheets.configSheet.appendRow([key, String(value)]);
+}
+
+function handleGetMyAwardsParticipation_(payload) {
+  var state = readStateFromSpreadsheet_({ includeAllAwardsVotes: true });
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var voter = null;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      voter = state.colleagues[i];
+      break;
+    }
+  }
+  if (!voter) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var participation = state.awards.votedCategoriesByVoter[String(voter.id)] || {};
+  return { ok: true, participation: participation };
+}
+
+function handleCastAwardsVote_(payload) {
+  var state = readStateFromSpreadsheet_({ includeAllAwardsVotes: true });
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var voter = null;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      voter = state.colleagues[i];
+      break;
+    }
+  }
+  if (!voter) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  if (!state.awards.votingOpen) {
+    return { ok: false, error: 'A votação do SUTI AWARDS está encerrada pela organização.' };
+  }
+
+  var categoryId = String(payload.categoryId || '').trim();
+  var category = null;
+  for (var c = 0; c < state.awards.categories.length; c++) {
+    if (state.awards.categories[c].id === categoryId) {
+      category = state.awards.categories[c];
+      break;
+    }
+  }
+  if (!category) return { ok: false, error: 'Categoria não encontrada.' };
+
+  var existingParticipation = state.awards.votedCategoriesByVoter[String(voter.id)] || {};
+  if (existingParticipation[categoryId]) {
+    return {
+      ok: false,
+      error: 'Você já registrou seu voto em "' + category.title + '". Não é permitido votar mais de uma vez na mesma categoria.',
+    };
+  }
+
+  var nomId = Number(payload.nomineeId);
+  var nominee = null;
+  for (var j = 0; j < state.colleagues.length; j++) {
+    if (state.colleagues[j].id === nomId) {
+      nominee = state.colleagues[j];
+      break;
+    }
+  }
+  if (!nominee) return { ok: false, error: 'Indicado não encontrado na lista oficial.' };
+  if (nominee.id === voter.id) {
+    return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega confirmado.' };
+  }
+  if (nominee.attendance !== 'vou') {
+    return { ok: false, error: 'Só podem receber votos colegas que confirmaram presença na confraternização.' };
+  }
+
+  var now = new Date().toISOString();
+  var sheets = ensureSheets_();
+
+  // 1) Atualiza apenas o contador agregado da categoria + indicado (anônimo)
+  var countValues = sheets.awardsCountsSheet.getDataRange().getValues();
+  var targetCountRow = -1;
+  var currentCount = 0;
+  for (var cr = 1; cr < countValues.length; cr++) {
+    if (String(countValues[cr][0]).trim() === categoryId && Number(countValues[cr][1]) === nominee.id) {
+      targetCountRow = cr + 1;
+      currentCount = Math.floor(Number(countValues[cr][3]) || 0);
+      break;
+    }
+  }
+  if (targetCountRow > 0) {
+    sheets.awardsCountsSheet.getRange(targetCountRow, 3, 1, 2).setValues([[nominee.name, currentCount + 1]]);
+  } else {
+    sheets.awardsCountsSheet.appendRow([categoryId, nominee.id, nominee.name, 1]);
+  }
+
+  // 2) Registra apenas (VoterID, CategoryID, Timestamp) — SEM gravar em quem votou
+  sheets.awardsPartSheet.appendRow([voter.id, categoryId, now]);
+
+  var updatedParticipation = {};
+  for (var k in existingParticipation) {
+    if (Object.prototype.hasOwnProperty.call(existingParticipation, k)) {
+      updatedParticipation[k] = existingParticipation[k];
+    }
+  }
+  updatedParticipation[categoryId] = now;
+
+  return {
+    ok: true,
+    votedAt: now,
+    participation: updatedParticipation,
+    state: readStateFromSpreadsheet_(),
+  };
 }

@@ -87,6 +87,91 @@ export const DEFAULT_CONFIG = Object.freeze({
   requireEmailOtp: false,
 });
 
+export const DEFAULT_AWARDS_CATEGORIES = [
+  {
+    id: 'cat_1',
+    emoji: '🔍',
+    title: 'Troféu Google (Oráculo da SUTI)',
+    description: 'Quando ninguém sabe onde está o erro, encontra a resposta em segundos.',
+  },
+  {
+    id: 'cat_2',
+    emoji: '🛡️',
+    title: 'Troféu Firewall (Guardião Supremo do GLPI)',
+    description: 'Nenhuma demanda sem chamado aberto passa pela sua barreira.',
+  },
+  {
+    id: 'cat_3',
+    emoji: '⚡',
+    title: 'Troféu Processador (Núcleo Multi-Thread)',
+    description: 'Roda dez projetos, três reuniões e um chamado crítico ao mesmo tempo sem travar.',
+  },
+  {
+    id: 'cat_4',
+    emoji: '👻',
+    title: 'Troféu Erro 404 (Entidade Fantasma)',
+    description: 'Mestre do modo furtivo: some do radar e reaparece quando ninguém espera, pronto para a missão.',
+  },
+  {
+    id: 'cat_5',
+    emoji: '📞',
+    title: 'Troféu Alô, SUTI? (Guardião do Ramal)',
+    description: 'Sempre na linha de frente atendendo, orientando e resolvendo com agilidade no HelpDesk.',
+  },
+  {
+    id: 'cat_6',
+    emoji: '⌨️',
+    title: 'Troféu sudo Contestador (Especialista em Override)',
+    description: 'Abre um pull request até para as ideias da chefia, com argumentos e espírito de equipe.',
+  },
+  {
+    id: 'cat_7',
+    emoji: '🎥',
+    title: 'Troféu Google Meet (Senhor das Videoconferências)',
+    description: 'Campeão de chamadas no Meet: sempre tem um link pronto e a clássica pergunta: Estão me ouvindo?',
+  },
+  {
+    id: 'cat_8',
+    emoji: '☕',
+    title: 'Troféu Java (Entidade Movida a Cafeína)',
+    description: 'Enquanto os servidores precisam de energia elétrica, seu combustível oficial é o café.',
+  },
+  {
+    id: 'cat_9',
+    emoji: '⏰',
+    title: 'Troféu 24/7 (Sentinela Ininterrupta)',
+    description: 'Sempre conectado e pronto para ajudar. Até hoje ninguém encontrou seu botão de desligar.',
+  },
+  {
+    id: 'cat_10',
+    emoji: '😂',
+    title: 'Troféu GIF & Meme (Mestre do Caos Cômico)',
+    description: 'Tem uma figurinha, meme ou GIF para qualquer situação. Seu acervo é patrimônio da SUTI.',
+  },
+  {
+    id: 'cat_11',
+    emoji: '📑',
+    title: 'Troféu SIGADOC (Arquimago dos Processos)',
+    description: 'Domina despachos, assinaturas e tramitações. Nenhum processo se perde sob sua supervisão.',
+  },
+  {
+    id: 'cat_12',
+    emoji: '🔗',
+    title: 'Troféu Bluetooth (Conector Supremo de Equipes)',
+    description: 'Conhece todo mundo e consegue realizar um pareamento com praticamente qualquer setor da SEDUC.',
+  },
+];
+
+export function createInitialAwardsState() {
+  return {
+    votingOpen: true,
+    resultsPublished: false,
+    categories: DEFAULT_AWARDS_CATEGORIES.map((c) => ({ ...c })),
+    countsByCategory: {}, // { [categoryId]: { [nomineeId]: number } }
+    votedCategoriesByVoter: {}, // { [voterId]: { [categoryId]: isoTimestamp } }
+  };
+}
+
 /**
  * Cria um objeto de estado inicial limpo com os 28 colaboradores sem resposta
  * (28 vagas reservadas + 7 vagas livres iniciais para acompanhantes = 35).
@@ -113,5 +198,6 @@ export function createInitialState() {
       finalizedAt: null,
       updatedAt: null,
     })),
+    awards: createInitialAwardsState(),
   };
 }

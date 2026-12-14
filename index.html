@@ -45,6 +45,17 @@
           </svg>
           <span>Área do Colaborador</span>
         </button>
+        <button type="button" class="nav-tab" id="nav-tab-awards" data-view="awards" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+            <path d="M4 22h16"/>
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+          </svg>
+          <span>SUTI Awards</span>
+        </button>
         <button type="button" class="nav-tab" id="nav-tab-organizer" data-view="organizer" aria-pressed="false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
@@ -524,6 +535,84 @@
     </section>
 
     <!-- ================================================================ -->
+    <!-- VISÃO 1B: SUTI AWARDS (VOTAÇÃO ENTRE COLABORADORES)              -->
+    <!-- ================================================================ -->
+    <section id="panel-awards" class="view-panel is-hidden" aria-label="SUTI Awards">
+      <div class="card card-elevated awards-hero-card">
+        <div class="awards-hero-copy">
+          <span class="awards-kicker">EDIÇÃO ESPECIAL · VOTO ANÔNIMO E SECRETO</span>
+          <h2>SUTI Awards — Premiação da Equipe</h2>
+          <ul class="awards-rules-list">
+            <li><strong>Sigilo total:</strong> 1 (um) voto por categoria, sem vínculo entre quem vota e quem recebe o voto.</li>
+            <li><strong>Elegibilidade:</strong> apenas colegas com presença confirmada podem receber votos.</li>
+            <li><strong>Fair play:</strong> não é permitido votar em si mesmo.</li>
+          </ul>
+        </div>
+        <div class="awards-hero-status">
+          <span class="status-badge badge-blue" id="awards-global-status-badge">Votação Aberta</span>
+        </div>
+      </div>
+
+      <!-- Prompt quando o colaborador ainda não fez login -->
+      <div id="awards-login-prompt" class="card card-elevated awards-login-card">
+        <h3>Identifique-se para votar</h3>
+        <p>
+          Todos os colaboradores cadastrados podem participar da votação (mesmo quem não puder ir ao evento). Use o mesmo acesso por e-mail institucional da Área do Colaborador.
+        </p>
+        <button type="button" class="btn btn-primary btn-lg" id="btn-awards-go-login">
+          Entrar com meu e-mail institucional
+        </button>
+      </div>
+
+      <!-- Área autenticada do SUTI Awards -->
+      <div id="awards-main-view" class="is-hidden">
+        <div class="card card-elevated form-stack">
+          <div class="colleague-identity-bar">
+            <div class="identity-info">
+              <div class="identity-avatar" id="awards-voter-avatar">SU</div>
+              <div>
+                <div class="identity-name-row">
+                  <strong id="awards-voter-name">Colaborador</strong>
+                  <span class="status-badge badge-blue" id="awards-progress-badge">0 de 8 votadas</span>
+                </div>
+                <div class="identity-email" id="awards-voter-email">colaborador@suti.gov.br</div>
+              </div>
+            </div>
+            <div class="identity-actions">
+              <span class="status-badge badge-neutral" id="awards-voter-status-badge">Votação aberta</span>
+            </div>
+          </div>
+
+          <div class="alert alert-warning awards-eligibility-notice" role="note">
+            <strong>Atenção:</strong> Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+          </div>
+
+          <div class="alert alert-info is-hidden" id="awards-closed-banner">
+            A votação do SUTI AWARDS foi encerrada pela organização.
+          </div>
+
+          <div class="awards-categories-buttons" id="awards-categories-buttons"></div>
+
+          <div id="awards-secret-card" class="alert alert-info">
+            <strong>Voto secreto e anônimo:</strong> cada voto confirma apenas na categoria escolhida (não fica registrado quem votou em quem) e os vencedores serão revelados na confraternização!
+          </div>
+        </div>
+
+        <!-- Pódio público (visível somente quando o Organizador liberar os resultados — SEM exibir quantidade de votos) -->
+        <div id="awards-public-results-card" class="card card-elevated is-hidden" style="margin-top: 18px;">
+          <div class="card-header-inline">
+            <div>
+              <h3>Resultado Oficial — SUTI Awards</h3>
+              <p class="card-lead">Confira os vencedores eleitos pela equipe!</p>
+            </div>
+            <span class="status-badge badge-green">Resultados Liberados</span>
+          </div>
+          <div class="awards-results-grid" id="awards-public-results-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
     <!-- VISÃO 2: MODO ORGANIZADOR                                        -->
     <!-- ================================================================ -->
     <section id="panel-organizer" class="view-panel is-hidden" aria-label="Modo Organizador">
@@ -581,6 +670,9 @@
             </button>
             <button type="button" class="subnav-tab" id="org-tab-settings" data-org-tab="settings" role="tab" aria-selected="false">
               Pix &amp; Configurações
+            </button>
+            <button type="button" class="subnav-tab" id="org-tab-awards" data-org-tab="awards" role="tab" aria-selected="false">
+              SUTI Awards
             </button>
             <button type="button" class="subnav-tab" id="org-tab-export" data-org-tab="export" role="tab" aria-selected="false">
               Exportar / Importar
@@ -845,6 +937,54 @@
             </article>
           </div>
         </div>
+
+        <!-- SUB-ABA 5: SUTI AWARDS (APURAÇÃO E CATEGORIAS) -->
+        <div id="org-panel-awards" class="org-subpanel is-hidden">
+          <div class="form-stack">
+            <div class="card card-elevated">
+              <div class="card-header-inline">
+                <div>
+                  <h3>Controle &amp; Apuração — SUTI Awards</h3>
+                  <p class="card-lead" id="org-awards-participation">
+                    0 de 28 colaboradores finalizaram os votos.
+                  </p>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-awards-open">
+                    Encerrar Votação
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-awards-publish">
+                    Revelar Resultados p/ Todos
+                  </button>
+                </div>
+              </div>
+
+              <div class="awards-results-grid" id="org-awards-results-grid"></div>
+            </div>
+
+            <div class="card card-elevated">
+              <div class="card-header-inline">
+                <div>
+                  <h3>Categorias da Premiação</h3>
+                  <p class="card-lead">Personalize emojis, títulos e descrições irônicas ou adicione novas categorias.</p>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-add-awards-category">
+                  + Nova Categoria
+                </button>
+              </div>
+
+              <form id="org-awards-categories-form" class="form-stack" novalidate>
+                <div class="awards-cat-editor-list" id="org-awards-categories-list"></div>
+                <div class="alert alert-danger is-hidden" id="org-awards-categories-error" role="alert"></div>
+                <div class="form-footer-actions">
+                  <button type="submit" class="btn btn-primary" id="btn-save-awards-categories">
+                    Salvar Categorias do SUTI Awards
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -973,6 +1113,54 @@
           <button type="button" class="btn btn-outline" id="btn-copy-email-body">Copiar Texto</button>
           <button type="button" class="btn btn-ghost" id="btn-close-email-modal-footer">Fechar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Votar em Categoria do SUTI Awards -->
+  <div
+    class="modal-backdrop is-hidden"
+    id="awards-vote-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="awards-modal-title"
+  >
+    <div class="modal-dialog">
+      <div id="awards-modal-selection-view">
+        <div class="modal-header">
+          <div class="modal-title-with-icon">
+            <span class="awards-cat-emoji" id="awards-modal-emoji" aria-hidden="true">🏆</span>
+            <div>
+              <h3 id="awards-modal-title">Votar na Categoria</h3>
+              <p class="awards-modal-subtitle" id="awards-modal-desc"></p>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="btn-close-awards-modal" aria-label="Fechar modal">&times;</button>
+        </div>
+
+        <div class="modal-body form-stack">
+          <div class="alert alert-warning awards-modal-notice">
+            Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+          </div>
+
+          <div class="awards-candidates-list" id="awards-modal-candidates-list" role="radiogroup" aria-label="Colegas confirmados"></div>
+
+          <div class="alert alert-danger is-hidden" id="awards-modal-error" role="alert"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-awards-modal">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="btn-confirm-awards-vote" disabled>
+            Confirmar Voto
+          </button>
+        </div>
+      </div>
+
+      <div id="awards-modal-loading-view" class="finalize-loading-view is-hidden" role="status" aria-live="polite">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h3>Registrando seu voto...</h3>
+        <p>Computando voto anônimo na planilha Google Sheets...</p>
+        <span class="finalize-loading-hint">Aguarde um instante, não feche esta janela.</span>
       </div>
     </div>
   </div>

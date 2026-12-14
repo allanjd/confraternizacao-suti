@@ -23,13 +23,17 @@ var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI_HOMOLOG';
 
 var DEFAULT_AWARDS_CATEGORIES_GS = [
   ['cat_1', '🔍', 'Troféu Google (Oráculo da SUTI)', 'Quando ninguém sabe onde está o erro, encontra a resposta em segundos.'],
-  ['cat_2', '🧠', 'Troféu GPT (Superinteligência Nativa)', 'A prova viva de que nenhuma rede neural supera um cérebro afiado em plena operação.'],
-  ['cat_3', '💬', 'Troféu WhatsApp (Mensageiro Sem Limites)', 'Mantém a equipe conectada, mesmo quando o grupo chega a 99+ mensagens!'],
-  ['cat_4', '🛡️', 'Troféu Firewall (Guardião Supremo do GLPI)', 'Nenhuma demanda sem chamado aberto passa pela sua barreira.'],
-  ['cat_5', '⚡', 'Troféu Processador (Núcleo Multi-Thread)', 'Roda dez projetos, três reuniões e um chamado crítico ao mesmo tempo sem travar.'],
-  ['cat_6', '👻', 'Troféu Erro 404 (Entidade Fantasma)', 'Mestre do modo furtivo: some do radar e reaparece na hora certa, pronto para a missão.'],
-  ['cat_7', '📞', 'Troféu Alô, SUTI? (Guardião do Ramal)', 'Sempre na linha de frente atendendo, orientando e resolvendo com agilidade no HelpDesk.'],
-  ['cat_8', '⌨️', 'Troféu sudo Contestador (Especialista em Override)', 'Abre um pull request até para as ideias da chefia, com argumentos e espírito de equipe.'],
+  ['cat_2', '🛡️', 'Troféu Firewall (Guardião Supremo do GLPI)', 'Nenhuma demanda sem chamado aberto passa pela sua barreira.'],
+  ['cat_3', '⚡', 'Troféu Processador (Núcleo Multi-Thread)', 'Roda dez projetos, três reuniões e um chamado crítico ao mesmo tempo sem travar.'],
+  ['cat_4', '👻', 'Troféu Erro 404 (Entidade Fantasma)', 'Mestre do modo furtivo: some do radar e reaparece quando ninguém espera, pronto para a missão.'],
+  ['cat_5', '📞', 'Troféu Alô, SUTI? (Guardião do Ramal)', 'Sempre na linha de frente atendendo, orientando e resolvendo com agilidade no HelpDesk.'],
+  ['cat_6', '⌨️', 'Troféu sudo Contestador (Especialista em Override)', 'Abre um pull request até para as ideias da chefia, com argumentos e espírito de equipe.'],
+  ['cat_7', '🎥', 'Troféu Google Meet (Senhor das Videoconferências)', 'Campeão de chamadas no Meet: sempre tem um link pronto e a clássica pergunta: Estão me ouvindo?'],
+  ['cat_8', '☕', 'Troféu Java (Entidade Movida a Cafeína)', 'Enquanto os servidores precisam de energia elétrica, seu combustível oficial é o café.'],
+  ['cat_9', '⏰', 'Troféu 24/7 (Sentinela Ininterrupta)', 'Sempre conectado e pronto para ajudar. Até hoje ninguém encontrou seu botão de desligar.'],
+  ['cat_10', '😂', 'Troféu GIF & Meme (Mestre do Caos Cômico)', 'Tem uma figurinha, meme ou GIF para qualquer situação. Seu acervo é patrimônio da SUTI.'],
+  ['cat_11', '📑', 'Troféu SIGADOC (Arquimago dos Processos)', 'Domina despachos, assinaturas e tramitações. Nenhum processo se perde sob sua supervisão.'],
+  ['cat_12', '🔗', 'Troféu Bluetooth (Conector Supremo de Equipes)', 'Conhece todo mundo e consegue realizar um pareamento com praticamente qualquer setor da SEDUC.'],
 ];
 
 function doGet() {

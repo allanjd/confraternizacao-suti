@@ -219,7 +219,12 @@ export async function fetchRemoteMyAwardsParticipation(backendUrl, { email, sess
  * Reserva 1 vaga de acompanhante extra no backend GAS (com trava de cooldown e 35 vagas).
  */
 export async function reserveRemoteExtraCompanion(backendUrl, { email, sessionToken, companionName }) {
-  return callGasBackend(backendUrl, 'reserveExtraCompanion', { email, sessionToken, companionName });
+  return callGasBackend(backendUrl, 'reserveExtraCompanion', {
+    email,
+    sessionToken,
+    companionName,
+    name: companionName,
+  });
 }
 
 /**

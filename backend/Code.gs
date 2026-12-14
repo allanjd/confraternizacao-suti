@@ -971,7 +971,7 @@ function handleReserveExtraCompanion_(payload) {
     return { ok: false, error: 'Apenas colaboradores com presença confirmada podem adicionar acompanhantes extras.' };
   }
 
-  var name = String(payload.name || '').trim();
+  var name = String(payload.companionName || payload.name || '').trim();
   if (name.length < 3) {
     return { ok: false, error: 'Informe o nome completo do acompanhante extra.' };
   }

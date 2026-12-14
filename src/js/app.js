@@ -1845,7 +1845,14 @@ function renderOrganizerGuestsTable() {
             ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" data-action="view-extra-receipt" data-id="${c.id}" data-extra-id="${escapeHtml(
                 ec.id
               )}">Ver Extra #${i + 1}</button></div>`
-            : `<div style="margin-top:6px;"><span class="colleague-cell-email">Extra #${i + 1} s/ anexo</span></div>`
+            : !ec.cancelled
+              ? `<div style="margin-top:6px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                   <span class="colleague-cell-email">Extra #${i + 1} s/ anexo</span>
+                   <button type="button" class="btn btn-danger-outline btn-sm" data-action="cancel-extra-no-receipt" data-id="${c.id}" data-extra-id="${escapeHtml(
+                     ec.id
+                   )}">Cancelar Extra #${i + 1}</button>
+                 </div>`
+              : `<div style="margin-top:6px;"><span class="colleague-cell-email">Extra #${i + 1} s/ anexo</span></div>`
         )
         .join('');
 
@@ -3199,6 +3206,9 @@ function bindEvents() {
           extraId: extra.id,
         });
       }
+    } else if (action === 'cancel-extra-no-receipt') {
+      const extraId = btn.dataset.extraId;
+      if (extraId) openCancelCompanionModal(id, extraId);
     } else if (action === 'edit-guest') {
       openEditGuestModal(id);
     }

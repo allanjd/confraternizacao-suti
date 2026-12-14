@@ -83,7 +83,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   pixKey: 'confraternizacao.suti@exemplo.gov.br',
   pixReceiverName: 'EQUIPESUTI',
   pixReceiverCity: 'CUIABA',
-  backendUrl: '',
+  backendUrl: 'https://script.google.com/macros/s/AKfycbyAw5wsFYhdFWPZCY0_hk92hleTbZ_0kVp2p8kMul6obgQLCQPM6J2z1-kbIBQwurdWeQ/exec',
   requireEmailOtp: false,
 });
 

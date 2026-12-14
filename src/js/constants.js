@@ -85,6 +85,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   pixReceiverCity: 'CUIABA',
   backendUrl: 'https://script.google.com/macros/s/AKfycbyAw5wsFYhdFWPZCY0_hk92hleTbZ_0kVp2p8kMul6obgQLCQPM6J2z1-kbIBQwurdWeQ/exec',
   requireEmailOtp: false,
+  extraCompanionCooldownHours: 23,
 });
 
 export const DEFAULT_AWARDS_CATEGORIES = [
@@ -197,6 +198,7 @@ export function createInitialState() {
       finalized: false,
       finalizedAt: null,
       updatedAt: null,
+      extraCompanions: [],
     })),
     awards: createInitialAwardsState(),
   };

@@ -10,6 +10,7 @@ import {
   createInitialState,
 } from '../src/js/constants.js';
 import {
+  attachExtraCompanionReceipt,
   buildNotificationEmailData,
   castAwardsCategoryVote,
   computeAwardsResults,
@@ -18,9 +19,12 @@ import {
   findColleagueByEmail,
   getCompanionStatus,
   getEligibleAwardsNominees,
+  getExtraCompanionEligibility,
   replaceCancelledCompanionReceipt,
+  reserveExtraCompanion,
   setColleagueFinalizedStatus,
   setCompanionPaymentStatus,
+  setExtraCompanionStatus,
   updateAwardsSettings,
   updateColleagueRsvp,
   updateColleaguesDirectory,
@@ -521,4 +525,129 @@ test('Smoke test: src/js/app.js inicializa sem ReferenceError ou IDs ausentes no
   assert.ok(globalThis.document.title.includes('Confraternização da Equipe SUTI'));
   assert.ok(els.get('sync-indicator-text').textContent.length > 0);
 });
+
+test('Acompanhante extra reserva vaga imediatamente, exige comprovante para confirmar e respeita cooldown de 23h (ou 0h para liberar)', () => {
+  let state = createInitialState();
+  const t0 = Date.parse('2026-12-14T10:00:00.000Z');
+  const iso0 = new Date(t0).toISOString();
+
+  // Colaborador #1 confirma presença (sem primeiro acompanhante)
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+
+  const beforeMetrics = computeDashboardMetrics(state.colleagues);
+  assert.equal(beforeMetrics.vagasLivresAcompanhantes, 7);
+
+  // Reserva 1º acompanhante extra -> ocupa vaga imediatamente
+  const res1 = reserveExtraCompanion(state, 1, 'Ana Extra', iso0);
+  assert.equal(res1.ok, true);
+  assert.equal(res1.metrics.acompanhantesExtrasOcupados, 1);
+  assert.equal(res1.metrics.acompanhantesExtrasConfirmados, 0);
+  assert.equal(res1.metrics.vagasLivresAcompanhantes, 6);
+  assert.equal(res1.metrics.arrecadacaoConfirmada, 0);
+  state = res1.state;
+
+  const extra1Id = state.colleagues[0].extraCompanions[0].id;
+
+  // Anexa comprovante -> confirma pagamento e arrecadação
+  const att1 = attachExtraCompanionReceipt(
+    state,
+    1,
+    extra1Id,
+    FAKE_RECEIPT,
+    new Date(t0 + 60_000).toISOString()
+  );
+  assert.equal(att1.ok, true);
+  assert.equal(att1.metrics.acompanhantesExtrasConfirmados, 1);
+  assert.equal(att1.metrics.arrecadacaoConfirmada, COMPANION_PRICE);
+  state = att1.state;
+
+  // Antes de 23h, adicionar outro extra fica bloqueado pelo cooldown
+  const eligBlocked = getExtraCompanionEligibility(state, 1, t0 + 5 * 3600_000);
+  assert.equal(eligBlocked.canAdd, false);
+  assert.match(eligBlocked.reason, /recentemente/i);
+  const res2Blocked = reserveExtraCompanion(
+    state,
+    1,
+    'Bruno Extra',
+    new Date(t0 + 5 * 3600_000).toISOString()
+  );
+  assert.equal(res2Blocked.ok, false);
+
+  // Após 23h do último evento (confirmação foi t0 + 60s), libera novamente
+  const after23h = t0 + 60_000 + 23 * 3600_000 + 5000;
+  const eligOk = getExtraCompanionEligibility(state, 1, after23h);
+  assert.equal(eligOk.canAdd, true);
+  const res2Ok = reserveExtraCompanion(state, 1, 'Bruno Extra', new Date(after23h).toISOString());
+  assert.equal(res2Ok.ok, true);
+  assert.equal(res2Ok.metrics.vagasLivresAcompanhantes, 5);
+  state = res2Ok.state;
+
+  // Cooldown = 0 permite adicionar imediatamente sem espera
+  state = {
+    ...state,
+    config: { ...state.config, extraCompanionCooldownHours: 0 },
+  };
+  const res3Immediate = reserveExtraCompanion(
+    state,
+    1,
+    'Carla Extra',
+    new Date(after23h + 1000).toISOString()
+  );
+  assert.equal(res3Immediate.ok, true);
+  assert.equal(res3Immediate.metrics.vagasLivresAcompanhantes, 4);
+});
+
+test('Cancelamento pelo organizador e desistência do colaborador liberam vagas de acompanhantes extras e desbloqueiam cooldown do slot cancelado', () => {
+  let state = createInitialState();
+  const t0 = Date.parse('2026-12-14T10:00:00.000Z');
+
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+
+  // Reserva e confirma um extra
+  state = reserveExtraCompanion(state, 1, 'Extra Cancelável', new Date(t0).toISOString()).state;
+  const extraId = state.colleagues[0].extraCompanions[0].id;
+  state = attachExtraCompanionReceipt(
+    state,
+    1,
+    extraId,
+    FAKE_RECEIPT,
+    new Date(t0 + 1000).toISOString()
+  ).state;
+  assert.equal(computeDashboardMetrics(state.colleagues).vagasLivresAcompanhantes, 6);
+
+  // Organizador cancela o extra -> vaga volta (+1) e cooldown daquele slot cancelado não bloqueia mais
+  const cancelRes = setExtraCompanionStatus(state, 1, extraId, false, 'Comprovante ilegível');
+  assert.equal(cancelRes.ok, true);
+  assert.equal(cancelRes.metrics.vagasLivresAcompanhantes, 7);
+  assert.equal(cancelRes.metrics.acompanhantesExtrasOcupados, 0);
+  state = cancelRes.state;
+
+  const eligAfterCancel = getExtraCompanionEligibility(state, 1, t0 + 2000);
+  assert.equal(eligAfterCancel.canAdd, true);
+
+  // Adiciona novo extra e depois colaborador desiste -> libera vaga própria + extra
+  state = reserveExtraCompanion(
+    state,
+    1,
+    'Extra Desistência',
+    new Date(t0 + 3000).toISOString()
+  ).state;
+  assert.equal(computeDashboardMetrics(state.colleagues).vagasLivresAcompanhantes, 6);
+
+  const withdrawRes = withdrawColleagueAttendance(state, 1);
+  assert.equal(withdrawRes.ok, true);
+  assert.equal(withdrawRes.metrics.acompanhantesExtrasOcupados, 0);
+  assert.equal(withdrawRes.metrics.vagasLivresAcompanhantes, 8);
+});
+
 

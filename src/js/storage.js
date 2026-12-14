@@ -216,6 +216,20 @@ export async function fetchRemoteMyAwardsParticipation(backendUrl, { email, sess
 }
 
 /**
+ * Reserva 1 vaga de acompanhante extra no backend GAS (com trava de cooldown e 35 vagas).
+ */
+export async function reserveRemoteExtraCompanion(backendUrl, { email, sessionToken, companionName }) {
+  return callGasBackend(backendUrl, 'reserveExtraCompanion', { email, sessionToken, companionName });
+}
+
+/**
+ * Envia comprovante Pix de um acompanhante extra reservado (ou cancelado) no backend GAS.
+ */
+export async function attachRemoteExtraCompanionReceipt(backendUrl, { email, sessionToken, extraId, receipt }) {
+  return callGasBackend(backendUrl, 'attachExtraCompanionReceipt', { email, sessionToken, extraId, receipt });
+}
+
+/**
  * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
  */
 export async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {

@@ -2440,6 +2440,87 @@ body.modal-open {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Acompanhantes Extras
+   -------------------------------------------------------------------------- */
+.extra-companions-section {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.extra-companions-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.extra-companions-header h3 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.extra-companions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.extra-companion-item {
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.extra-companion-item.is-confirmed {
+  border-color: var(--green-200);
+  background: #f3fbf6;
+}
+
+.extra-companion-item.is-cancelled {
+  border-color: var(--red-200);
+  background: #fff8f8;
+}
+
+.extra-companion-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.extra-companion-meta {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.extra-companion-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.extra-pix-inline {
+  padding: 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--blue-100);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 </style>
 </head>
 <body>
@@ -2954,6 +3035,24 @@ body.modal-open {
               <span class="saved-timestamp" id="colleague-last-updated"></span>
             </div>
           </form>
+
+          <!-- Acompanhantes Extras (disponível para quem confirmou "Vou", mesmo após finalizar) -->
+          <div id="extra-companions-card" class="extra-companions-section is-hidden">
+            <div class="extra-companions-header">
+              <div>
+                <h3>Acompanhantes Extras (R$ 45,00)</h3>
+                <p class="field-hint">
+                  Respeitando o limite de vagas e o intervalo entre adições, você pode reservar vagas extras e confirmar com o comprovante Pix.
+                </p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-open-extra-companion-modal">
+                + Adicionar Acompanhante Extra
+              </button>
+            </div>
+
+            <div class="alert alert-info is-hidden" id="extra-companion-status-hint"></div>
+            <div class="extra-companions-list" id="extra-companions-list"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -3276,6 +3375,12 @@ body.modal-open {
               <div class="form-group">
                 <label for="cfg-organizer-pin">Novo PIN ou Senha do Organizador (4 a 20 caracteres)</label>
                 <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="20" placeholder="Padrão: 1234" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-extra-cooldown-hours">Intervalo entre acompanhantes extras (em horas)</label>
+                <input type="number" id="cfg-extra-cooldown-hours" min="0" max="168" step="1" placeholder="23" />
+                <small class="field-hint">Padrão: <strong>23 horas</strong>. Defina <strong>0</strong> quando não quiser mais limitar por tempo.</small>
               </div>
 
               <button type="submit" class="btn btn-primary" id="btn-save-event-settings">
@@ -3738,6 +3843,7 @@ const DEFAULT_CONFIG = Object.freeze({
   pixReceiverCity: 'CUIABA',
   backendUrl: 'https://script.google.com/macros/s/AKfycbyAw5wsFYhdFWPZCY0_hk92hleTbZ_0kVp2p8kMul6obgQLCQPM6J2z1-kbIBQwurdWeQ/exec',
   requireEmailOtp: false,
+  extraCompanionCooldownHours: 23,
 });
 
 const DEFAULT_AWARDS_CATEGORIES = [
@@ -3850,6 +3956,7 @@ function createInitialState() {
       finalized: false,
       finalizedAt: null,
       updatedAt: null,
+      extraCompanions: [],
     })),
     awards: createInitialAwardsState(),
   };
@@ -4112,6 +4219,8 @@ function computeDashboardMetrics(colleagues) {
   let desistencias = 0;
   let semResposta = 0;
   let acompanhantesPagos = 0;
+  let acompanhantesExtrasOcupados = 0;
+  let acompanhantesExtrasConfirmados = 0;
   let totalAcompanhantesSolicitados = 0;
   let acompanhantesCancelados = 0;
   let finalizados = 0;
@@ -4137,17 +4246,29 @@ function computeDashboardMetrics(colleagues) {
         acompanhantesCancelados += 1;
       }
     }
+
+    if (c.attendance === ATTENDANCE.YES && Array.isArray(c.extraCompanions)) {
+      for (const ec of c.extraCompanions) {
+        if (!ec || ec.cancelled) {
+          if (ec?.cancelled) acompanhantesCancelados += 1;
+          continue;
+        }
+        acompanhantesExtrasOcupados += 1;
+        if (ec.paid) {
+          acompanhantesExtrasConfirmados += 1;
+        }
+      }
+    }
   }
 
-  const pessoasConfirmadas = colegasConfirmados + acompanhantesPagos;
-  const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + acompanhantesPagos;
-  const vagasLivresAcompanhantes = Math.max(
-    0,
-    MAX_CAPACITY - colegasConfirmados - semResposta - acompanhantesPagos
-  );
+  const totalAcompanhantesConfirmados = acompanhantesPagos + acompanhantesExtrasConfirmados;
+  const totalAcompanhantesOcupandoVaga = acompanhantesPagos + acompanhantesExtrasOcupados;
+  const pessoasConfirmadas = colegasConfirmados + totalAcompanhantesConfirmados;
+  const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + totalAcompanhantesOcupandoVaga;
+  const vagasLivresAcompanhantes = Math.max(0, MAX_CAPACITY - ocupacaoEfetivaEReservada);
 
   const acompanhantesNaoPagos =
-    totalAcompanhantesSolicitados - acompanhantesPagos - acompanhantesCancelados;
+    totalAcompanhantesSolicitados - acompanhantesPagos - (cCancelCount(colleagues));
   const aguardandoPagamento = vagasLivresAcompanhantes > 0 ? Math.max(0, acompanhantesNaoPagos) : 0;
   const filaDeEspera = vagasLivresAcompanhantes === 0 ? Math.max(0, acompanhantesNaoPagos) : 0;
 
@@ -4159,17 +4280,29 @@ function computeDashboardMetrics(colleagues) {
     desistencias,
     semResposta,
     finalizados,
-    acompanhantesPagos,
+    acompanhantesPagos: totalAcompanhantesConfirmados,
+    acompanhantesExtrasOcupados,
+    acompanhantesExtrasConfirmados,
     acompanhantesCancelados,
-    totalAcompanhantesSolicitados,
+    totalAcompanhantesSolicitados: totalAcompanhantesSolicitados + acompanhantesExtrasOcupados,
     aguardandoPagamento,
     filaDeEspera,
     ocupacaoEfetivaEReservada,
     vagasLivresAcompanhantes,
     capacidadeAtingida: vagasLivresAcompanhantes === 0,
-    arrecadacaoConfirmada: acompanhantesPagos * COMPANION_PRICE,
+    arrecadacaoConfirmada: totalAcompanhantesConfirmados * COMPANION_PRICE,
     vagasLiberadasPorDesistencia: desistencias,
   };
+}
+
+function cCancelCount(colleagues) {
+  let count = 0;
+  for (const c of colleagues) {
+    if (c.attendance === ATTENDANCE.YES && c.hasCompanion && c.companionCancelled) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -4537,6 +4670,9 @@ function withdrawColleagueAttendance(state, colleagueId) {
   const hadPaidCompanion = Boolean(
     current.attendance === ATTENDANCE.YES && current.hasCompanion && current.companionPaid
   );
+  const activeExtras = Array.isArray(current.extraCompanions)
+    ? current.extraCompanions.filter((ec) => ec && !ec.cancelled)
+    : [];
   const now = new Date().toISOString();
 
   const updatedColleague = {
@@ -4549,6 +4685,16 @@ function withdrawColleagueAttendance(state, colleagueId) {
     companionCancelReason: '',
     companionRequestedAt: null,
     receipt: null,
+    extraCompanions: (current.extraCompanions || []).map((ec) =>
+      ec && !ec.cancelled
+        ? {
+            ...ec,
+            paid: false,
+            cancelled: true,
+            cancelReason: 'Desistência do colaborador titular',
+          }
+        : ec
+    ),
     finalized: true,
     finalizedAt: current.finalizedAt || now,
     updatedAt: now,
@@ -4566,7 +4712,7 @@ function withdrawColleagueAttendance(state, colleagueId) {
     },
     colleague: updatedColleague,
     metrics: nextMetrics,
-    releasedSpots: hadPaidCompanion ? 2 : 1,
+    releasedSpots: 1 + (hadPaidCompanion ? 1 : 0) + activeExtras.length,
   };
 }
 
@@ -5211,6 +5357,309 @@ function updateAwardsSettings(state, updates = {}) {
       ...state,
       updatedAt: now,
       awards: nextAwards,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Módulo de Acompanhantes Extras (Reserva + Cooldown Parametrizável)
+// ---------------------------------------------------------------------------
+
+function normalizeExtraCompanions(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const cleaned = [];
+  for (let i = 0; i < rawList.length; i += 1) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object') continue;
+    const name = String(item.name || '').trim();
+    if (!name) continue;
+    const paid = Boolean(item.paid);
+    const cancelled = !paid && Boolean(item.cancelled);
+    cleaned.push({
+      id: String(item.id || `ext_${i + 1}`).trim(),
+      name,
+      paid,
+      cancelled,
+      cancelReason: cancelled ? String(item.cancelReason || '').trim() : '',
+      reservedAt: item.reservedAt || null,
+      confirmedAt: paid ? item.confirmedAt || item.reservedAt || null : null,
+      receipt:
+        item.receipt && typeof item.receipt === 'object'
+          ? {
+              name: String(item.receipt.name || 'comprovante'),
+              type: String(item.receipt.type || 'application/octet-stream'),
+              size: Number(item.receipt.size || 0),
+              dataUrl: item.receipt.dataUrl ? String(item.receipt.dataUrl) : null,
+              driveUrl: item.receipt.driveUrl ? String(item.receipt.driveUrl) : null,
+              uploadedAt: item.receipt.uploadedAt || null,
+            }
+          : null,
+    });
+  }
+  return cleaned;
+}
+
+/**
+ * Verifica se o colaborador pode adicionar um novo acompanhante extra agora:
+ * - Precisa ter confirmado presença ("vou").
+ * - Precisa haver ao menos 1 vaga livre no totalizador (35 vagas).
+ * - Não pode ter adicionado nenhum acompanhante ativo (confirmado/reservado, não cancelado)
+ *   dentro da janela de `extraCompanionCooldownHours` (padrão 23h; 0 desativa a trava).
+ */
+function getExtraCompanionEligibility(state, colleagueId, nowMs = Date.now()) {
+  const colleague = state.colleagues.find((c) => c.id === colleagueId);
+  if (!colleague) {
+    return { canAdd: false, reason: 'Colaborador não encontrado.', freeSpots: 0, remainingMs: 0, nextAllowedAt: null };
+  }
+
+  const metrics = computeDashboardMetrics(state.colleagues);
+  const freeSpots = metrics.vagasLivresAcompanhantes;
+
+  if (colleague.attendance !== ATTENDANCE.YES) {
+    return {
+      canAdd: false,
+      reason: 'Confirme sua presença ("Sim, eu vou!") para poder adicionar acompanhantes.',
+      freeSpots,
+      remainingMs: 0,
+      nextAllowedAt: null,
+    };
+  }
+
+  if (freeSpots <= 0) {
+    return {
+      canAdd: false,
+      reason: 'Todas as 35 vagas da confraternização já estão ocupadas ou reservadas no momento.',
+      freeSpots: 0,
+      remainingMs: 0,
+      nextAllowedAt: null,
+    };
+  }
+
+  const rawCooldown = Number(state.config?.extraCompanionCooldownHours);
+  const cooldownHours = Number.isFinite(rawCooldown) && rawCooldown >= 0 ? rawCooldown : 23;
+
+  if (cooldownHours > 0) {
+    const timestamps = [];
+    if (colleague.hasCompanion && colleague.companionPaid) {
+      const ts = Date.parse(colleague.companionRequestedAt || colleague.updatedAt || '');
+      if (Number.isFinite(ts)) timestamps.push(ts);
+    }
+    if (Array.isArray(colleague.extraCompanions)) {
+      for (const ec of colleague.extraCompanions) {
+        if (!ec || ec.cancelled) continue;
+        const ts = Date.parse(ec.confirmedAt || ec.reservedAt || '');
+        if (Number.isFinite(ts)) timestamps.push(ts);
+      }
+    }
+
+    if (timestamps.length > 0) {
+      const latestTs = Math.max(...timestamps);
+      const cooldownMs = cooldownHours * 3600 * 1000;
+      const elapsed = nowMs - latestTs;
+      if (elapsed < cooldownMs) {
+        const remainingMs = cooldownMs - elapsed;
+        const nextAllowedAt = new Date(latestTs + cooldownMs).toISOString();
+        const totalMins = Math.ceil(remainingMs / 60000);
+        const hrs = Math.floor(totalMins / 60);
+        const mins = totalMins % 60;
+        const waitLabel = hrs > 0 ? `${hrs}h ${mins}min` : `${mins}min`;
+        return {
+          canAdd: false,
+          reason: `Você adicionou um acompanhante recentemente. Próxima liberação em ${waitLabel}.`,
+          freeSpots,
+          remainingMs,
+          nextAllowedAt,
+        };
+      }
+    }
+  }
+
+  return {
+    canAdd: true,
+    reason: '',
+    freeSpots,
+    remainingMs: 0,
+    nextAllowedAt: null,
+  };
+}
+
+/**
+ * Reserva imediatamente 1 vaga extra para o colaborador (ocupando a vaga no totalizador),
+ * aguardando a confirmação pelo envio do comprovante Pix (R$ 45,00).
+ */
+function reserveExtraCompanion(state, colleagueId, companionName, nowIso = new Date().toISOString()) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const cleanName = String(companionName || '').trim();
+  if (cleanName.length < 3) {
+    return { ok: false, error: 'Informe o nome completo do acompanhante (mínimo de 3 caracteres).' };
+  }
+
+  const nowMs = Date.parse(nowIso) || Date.now();
+  const eligibility = getExtraCompanionEligibility(state, colleagueId, nowMs);
+  if (!eligibility.canAdd) {
+    return { ok: false, error: eligibility.reason };
+  }
+
+  const current = state.colleagues[idx];
+  const extras = Array.isArray(current.extraCompanions) ? current.extraCompanions : [];
+  const newExtra = {
+    id: `ext_${nowMs}_${extras.length + 1}`,
+    name: cleanName,
+    paid: false,
+    cancelled: false,
+    cancelReason: '',
+    reservedAt: nowIso,
+    confirmedAt: null,
+    receipt: null,
+  };
+
+  const updatedColleague = {
+    ...current,
+    extraCompanions: [...extras, newExtra],
+    updatedAt: nowIso,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return { ok: false, error: 'Capacidade máxima de 35 vagas atingida.' };
+  }
+
+  return {
+    ok: true,
+    extraCompanion: newExtra,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    state: {
+      ...state,
+      updatedAt: nowIso,
+      colleagues: nextColleagues,
+    },
+  };
+}
+
+/**
+ * Anexa o comprovante Pix de um acompanhante extra reservado (ou reenvia após cancelamento),
+ * confirmando a vaga imediatamente.
+ */
+function attachExtraCompanionReceipt(state, colleagueId, extraId, receipt, nowIso = new Date().toISOString()) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+  if (!receipt || typeof receipt !== 'object') {
+    return { ok: false, error: 'Selecione um comprovante válido.' };
+  }
+
+  const current = state.colleagues[idx];
+  const extras = Array.isArray(current.extraCompanions) ? current.extraCompanions : [];
+  const ecIdx = extras.findIndex((e) => e.id === extraId);
+  if (ecIdx === -1) {
+    return { ok: false, error: 'Acompanhante extra não encontrado.' };
+  }
+
+  const target = extras[ecIdx];
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+  if (target.cancelled && metricsBefore.vagasLivresAcompanhantes <= 0) {
+    return {
+      ok: false,
+      error: 'Não há vaga livre disponível no momento para reconfirmar este acompanhante (35/35 vagas ocupadas).',
+    };
+  }
+
+  const updatedExtra = {
+    ...target,
+    paid: true,
+    cancelled: false,
+    cancelReason: '',
+    confirmedAt: target.confirmedAt || nowIso,
+    receipt,
+  };
+
+  const updatedColleague = {
+    ...current,
+    extraCompanions: extras.map((e, i) => (i === ecIdx ? updatedExtra : e)),
+    updatedAt: nowIso,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return { ok: false, error: 'Operação bloqueada: excede 35 vagas.' };
+  }
+
+  return {
+    ok: true,
+    extraCompanion: updatedExtra,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    state: {
+      ...state,
+      updatedAt: nowIso,
+      colleagues: nextColleagues,
+    },
+  };
+}
+
+/**
+ * Confirma ou cancela a vaga de um acompanhante extra (Modo Organizador).
+ * Cancelar libera +1 vaga imediatamente para ser usada por qualquer colega.
+ */
+function setExtraCompanionStatus(state, colleagueId, extraId, markAsPaid, cancelReason = '') {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const current = state.colleagues[idx];
+  const extras = Array.isArray(current.extraCompanions) ? current.extraCompanions : [];
+  const ecIdx = extras.findIndex((e) => e.id === extraId);
+  if (ecIdx === -1) {
+    return { ok: false, error: 'Acompanhante extra não encontrado.' };
+  }
+
+  const target = extras[ecIdx];
+  const targetPaid = Boolean(markAsPaid);
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+
+  if (targetPaid && target.cancelled && metricsBefore.vagasLivresAcompanhantes <= 0) {
+    return {
+      ok: false,
+      error: 'Confirmação bloqueada: 35/35 vagas ocupadas ou reservadas.',
+    };
+  }
+
+  const now = new Date().toISOString();
+  const updatedExtra = {
+    ...target,
+    paid: targetPaid,
+    cancelled: !targetPaid,
+    cancelReason: targetPaid ? '' : String(cancelReason || '').trim(),
+    confirmedAt: targetPaid ? target.confirmedAt || now : target.confirmedAt,
+  };
+
+  const updatedColleague = {
+    ...current,
+    extraCompanions: extras.map((e, i) => (i === ecIdx ? updatedExtra : e)),
+    updatedAt: now,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+
+  return {
+    ok: true,
+    extraCompanion: updatedExtra,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
     },
   };
 }
@@ -6032,6 +6481,20 @@ async function fetchRemoteMyAwardsParticipation(backendUrl, { email, sessionToke
 }
 
 /**
+ * Reserva 1 vaga de acompanhante extra no backend GAS (com trava de cooldown e 35 vagas).
+ */
+async function reserveRemoteExtraCompanion(backendUrl, { email, sessionToken, companionName }) {
+  return callGasBackend(backendUrl, 'reserveExtraCompanion', { email, sessionToken, companionName });
+}
+
+/**
+ * Envia comprovante Pix de um acompanhante extra reservado (ou cancelado) no backend GAS.
+ */
+async function attachRemoteExtraCompanionReceipt(backendUrl, { email, sessionToken, extraId, receipt }) {
+  return callGasBackend(backendUrl, 'attachExtraCompanionReceipt', { email, sessionToken, extraId, receipt });
+}
+
+/**
  * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
  */
 async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {
@@ -6068,6 +6531,9 @@ let pendingOtpEmail = null;
 let draftReceipt = null;
 let companionNameDebounceTimer = null;
 let activeReceiptModalColleagueId = null;
+let activeReceiptModalExtraId = null;
+let activeCancelExtraId = null;
+let extraModalBusy = false;
 let latestAutoSaveSeq = 0;
 let remoteWriteQueue = Promise.resolve();
 let initialRemoteSyncPromise = null;
@@ -6455,11 +6921,13 @@ function renderColleagueView() {
     finalizedCard.classList.remove('is-hidden');
     rsvpForm.classList.add('is-hidden');
     renderFinalizedSummaryCard(colleague, compStatus, contact);
+    renderExtraCompanionsSection(colleague);
     return;
   }
 
   finalizedCard.classList.add('is-hidden');
   rsvpForm.classList.remove('is-hidden');
+  renderExtraCompanionsSection(colleague);
 
   // Trava opções que tentariam remover apenas o acompanhante já bloqueado (mas permite desistência total)
   const companionLocked = Boolean(colleague.hasCompanion && colleague.companionPaid);
@@ -6556,6 +7024,268 @@ function renderFinalizedSummaryCard(colleague, compStatus, contact) {
       handleWithdrawAttendance();
     });
   }
+}
+
+function renderExtraCompanionsSection(colleague) {
+  const card = $('extra-companions-card');
+  const isGoing = colleague && colleague.attendance === ATTENDANCE.YES;
+  card.classList.toggle('is-hidden', !isGoing);
+  if (!isGoing) return;
+
+  const eligibility = getExtraCompanionEligibility(appState, colleague.id);
+  const addBtn = $('btn-open-extra-companion-modal');
+  addBtn.disabled = !eligibility.canAdd;
+
+  const hintEl = $('extra-companion-status-hint');
+  if (eligibility.canAdd) {
+    const cooldownHrs = Number(appState.config?.extraCompanionCooldownHours ?? 23);
+    hintEl.className = 'alert alert-info';
+    hintEl.textContent =
+      cooldownHrs > 0
+        ? `Existem ${eligibility.freeSpots} ${
+            eligibility.freeSpots === 1 ? 'vaga livre' : 'vagas livres'
+          } no momento. Após reservar, o próximo acompanhante extra libera em ${cooldownHrs}h.`
+        : `Existem ${eligibility.freeSpots} ${
+            eligibility.freeSpots === 1 ? 'vaga livre' : 'vagas livres'
+          } no momento. Você pode reservar uma vaga extra agora!`;
+  } else {
+    hintEl.className = 'alert alert-warning';
+    hintEl.textContent = eligibility.reason;
+  }
+
+  const extras = Array.isArray(colleague.extraCompanions) ? colleague.extraCompanions : [];
+  const listEl = $('extra-companions-list');
+  if (extras.length === 0) {
+    listEl.innerHTML = '';
+    return;
+  }
+
+  const cfg = appState.config;
+  let pixPayload = '';
+  if (cfg.pixKey && cfg.pixKey.trim()) {
+    try {
+      pixPayload = generatePixBrCode({
+        pixKey: cfg.pixKey,
+        receiverName: cfg.pixReceiverName,
+        receiverCity: cfg.pixReceiverCity,
+        txId: colleague.txId,
+        amount: COMPANION_PRICE,
+      }).payload;
+    } catch {
+      pixPayload = '';
+    }
+  }
+
+  listEl.innerHTML = extras
+    .map((ec, idx) => {
+      const statusBadge = ec.cancelled
+        ? '<span class="status-badge badge-red">Cancelado pela organização</span>'
+        : ec.paid
+          ? '<span class="status-badge badge-green">Confirmado (Pago)</span>'
+          : '<span class="status-badge badge-yellow">Vaga reservada · Aguardando comprovante</span>';
+
+      const statusClass = ec.cancelled ? 'is-cancelled' : ec.paid ? 'is-confirmed' : '';
+      const timeLabel = ec.confirmedAt
+        ? `Confirmado em ${formatDateTime(ec.confirmedAt)}`
+        : ec.reservedAt
+          ? `Reservado em ${formatDateTime(ec.reservedAt)}`
+          : '';
+      const cancelNote =
+        ec.cancelled && ec.cancelReason
+          ? `<div class="alert alert-danger" style="margin:0; font-size:0.84rem;">Motivo: ${escapeHtml(
+              ec.cancelReason
+            )}</div>`
+          : '';
+
+      const uploadBtn = !ec.paid
+        ? `<label class="btn btn-primary btn-sm" style="cursor:pointer;">
+             ${ec.cancelled ? 'Enviar Novo Comprovante' : 'Anexar Comprovante'}
+             <input type="file" class="is-hidden" data-extra-upload-id="${escapeHtml(
+               ec.id
+             )}" accept="image/png,image/jpeg,image/webp,application/pdf" />
+           </label>`
+        : '';
+
+      const copyPixBtn =
+        !ec.paid && pixPayload
+          ? `<button type="button" class="btn btn-outline btn-sm" data-extra-copy-pix="${escapeHtml(
+              pixPayload
+            )}">Copiar Pix R$ 45,00</button>`
+          : '';
+
+      const viewReceiptBtn = ec.receipt
+        ? `<button type="button" class="btn btn-outline btn-sm" data-extra-view-receipt="${escapeHtml(
+            ec.id
+          )}">Visualizar Comprovante</button>`
+        : '';
+
+      return `
+        <article class="extra-companion-item ${statusClass}">
+          <div class="extra-companion-top">
+            <div>
+              <strong>Acompanhante Extra #${idx + 1}: ${escapeHtml(ec.name)}</strong>
+              ${timeLabel ? `<div class="extra-companion-meta">${escapeHtml(timeLabel)}</div>` : ''}
+            </div>
+            ${statusBadge}
+          </div>
+          ${cancelNote}
+          <div class="extra-companion-actions">
+            ${copyPixBtn}
+            ${uploadBtn}
+            ${viewReceiptBtn}
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+function openExtraCompanionModal() {
+  const colleague = getActiveColleague();
+  if (!colleague) return;
+
+  const eligibility = getExtraCompanionEligibility(appState, colleague.id);
+  if (!eligibility.canAdd) {
+    showToast(eligibility.reason, 'warning');
+    return;
+  }
+
+  extraModalBusy = false;
+  $('extra-companion-name-input').value = '';
+  setAlert($('extra-companion-modal-error'), '');
+  $('extra-companion-modal-form-view').classList.remove('is-hidden');
+  $('extra-companion-modal-loading-view').classList.add('is-hidden');
+  $('extra-companion-modal').classList.remove('is-hidden');
+  document.body.classList.add('modal-open');
+  $('extra-companion-name-input').focus();
+}
+
+function closeExtraCompanionModal(force = false) {
+  if (extraModalBusy && !force) return;
+  extraModalBusy = false;
+  $('extra-companion-modal').classList.add('is-hidden');
+  $('extra-companion-modal-form-view').classList.remove('is-hidden');
+  $('extra-companion-modal-loading-view').classList.add('is-hidden');
+  document.body.classList.remove('modal-open');
+}
+
+async function handleReserveExtraCompanion(event) {
+  event.preventDefault();
+  if (extraModalBusy) return;
+
+  const colleague = getActiveColleague();
+  if (!colleague) {
+    closeExtraCompanionModal(true);
+    return;
+  }
+
+  const name = $('extra-companion-name-input').value.trim();
+  setAlert($('extra-companion-modal-error'), '');
+
+  const localRes = reserveExtraCompanion(appState, colleague.id, name);
+  if (!localRes.ok) {
+    setAlert($('extra-companion-modal-error'), localRes.error);
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  extraModalBusy = true;
+  $('extra-companion-modal-form-view').classList.add('is-hidden');
+  $('extra-companion-modal-loading-view').classList.remove('is-hidden');
+
+  try {
+    if (hasRemoteBackend()) {
+      const remoteRes = await reserveRemoteExtraCompanion(appState.config.backendUrl, {
+        email: colleague.email,
+        sessionToken: colleagueSession?.token || null,
+        companionName: name,
+      });
+
+      if (!remoteRes.ok) {
+        const errMsg = remoteRes.error || 'Falha ao reservar vaga extra no servidor.';
+        if (handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+          closeExtraCompanionModal(true);
+          return;
+        }
+        $('extra-companion-modal-loading-view').classList.add('is-hidden');
+        $('extra-companion-modal-form-view').classList.remove('is-hidden');
+        setAlert($('extra-companion-modal-error'), errMsg);
+        showToast(errMsg, 'danger');
+        return;
+      }
+
+      let committed = false;
+      if (remoteRes.state) {
+        const validated = validateAndNormalizeImportedState(remoteRes.state);
+        if (validated.ok) {
+          committed = commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+      if (!committed) commitState(localRes.state);
+    } else {
+      commitState(localRes.state);
+    }
+
+    closeExtraCompanionModal(true);
+    showToast('Vaga extra reservada! Agora anexe o comprovante Pix de R$ 45,00 para confirmar.', 'success');
+  } catch (err) {
+    $('extra-companion-modal-loading-view').classList.add('is-hidden');
+    $('extra-companion-modal-form-view').classList.remove('is-hidden');
+    const msg = err?.message || 'Erro inesperado ao reservar vaga.';
+    setAlert($('extra-companion-modal-error'), msg);
+    showToast(msg, 'danger');
+  } finally {
+    extraModalBusy = false;
+  }
+}
+
+async function handleAttachExtraCompanionReceipt(extraId, file) {
+  const colleague = getActiveColleague();
+  if (!colleague || !file) return;
+
+  const newReceipt = await prepareReceiptPayload(file);
+  if (!newReceipt) return;
+
+  const localRes = attachExtraCompanionReceipt(appState, colleague.id, extraId, newReceipt);
+  if (!localRes.ok) {
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    showToast('Enviando comprovante do acompanhante extra...', 'info');
+    const remoteRes = await attachRemoteExtraCompanionReceipt(appState.config.backendUrl, {
+      email: colleague.email,
+      sessionToken: colleagueSession?.token || null,
+      extraId,
+      receipt: newReceipt,
+    });
+    if (!remoteRes.ok) {
+      const errMsg = remoteRes.error || 'Erro ao enviar comprovante para o servidor.';
+      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+        showToast(errMsg, 'danger');
+      }
+      return;
+    }
+    let committed = false;
+    if (remoteRes.state) {
+      const validated = validateAndNormalizeImportedState(remoteRes.state);
+      if (validated.ok) {
+        committed = commitState({
+          ...validated.state,
+          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+        });
+      }
+    }
+    if (!committed) commitState(localRes.state);
+  } else {
+    commitState(localRes.state);
+  }
+
+  showToast('Comprovante recebido! Vaga do acompanhante extra confirmada.', 'success');
 }
 
 function populateColleagueFormFromState(colleague, { clearError = true } = {}) {
@@ -7479,17 +8209,60 @@ function renderOrganizerGuestsTable() {
     .map((c) => {
       const compStatus = getCompanionStatus(c, metrics);
       const hasCompanion = c.attendance === ATTENDANCE.YES && c.hasCompanion;
-      const companionHtml = hasCompanion
+      const extras = c.attendance === ATTENDANCE.YES && Array.isArray(c.extraCompanions) ? c.extraCompanions : [];
+
+      const firstCompanionHtml = hasCompanion
         ? `<strong>${escapeHtml(c.companionName || '(nome pendente)')}</strong>${
             c.companionRequestedAt
               ? `<span class="companion-cell-time">Registrado: ${escapeHtml(formatDateTime(c.companionRequestedAt))}</span>`
               : ''
           }`
-        : '<span class="colleague-cell-email">—</span>';
+        : extras.length === 0
+          ? '<span class="colleague-cell-email">—</span>'
+          : '';
 
-      const receiptHtml = c.receipt
+      const extrasNamesHtml = extras
+        .map(
+          (ec, i) => `
+          <div style="margin-top:${hasCompanion || i > 0 ? '6px' : '0'};">
+            <strong>Extra #${i + 1}: ${escapeHtml(ec.name)}</strong>
+            <span class="companion-cell-time">${escapeHtml(
+              ec.confirmedAt
+                ? `Confirmado: ${formatDateTime(ec.confirmedAt)}`
+                : ec.reservedAt
+                  ? `Reservado: ${formatDateTime(ec.reservedAt)}`
+                  : ''
+            )}</span>
+          </div>`
+        )
+        .join('');
+
+      const extrasStatusHtml = extras
+        .map((ec) => {
+          const badge = ec.cancelled
+            ? '<span class="status-badge badge-red">Extra Cancelado</span>'
+            : ec.paid
+              ? '<span class="status-badge badge-green">Extra Confirmado</span>'
+              : '<span class="status-badge badge-yellow">Extra Reservado</span>';
+          return `<div style="margin-top:6px;">${badge}</div>`;
+        })
+        .join('');
+
+      const extrasReceiptHtml = extras
+        .map((ec, i) =>
+          ec.receipt
+            ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" data-action="view-extra-receipt" data-id="${c.id}" data-extra-id="${escapeHtml(
+                ec.id
+              )}">Ver Extra #${i + 1}</button></div>`
+            : `<div style="margin-top:6px;"><span class="colleague-cell-email">Extra #${i + 1} s/ anexo</span></div>`
+        )
+        .join('');
+
+      const firstReceiptHtml = c.receipt
         ? `<button type="button" class="btn btn-outline btn-sm" data-action="view-receipt" data-id="${c.id}">Ver anexo</button>`
-        : '<span class="colleague-cell-email">Sem anexo</span>';
+        : extras.length === 0
+          ? '<span class="colleague-cell-email">Sem anexo</span>'
+          : '';
 
       const finalizedTag = c.finalized
         ? '<span class="companion-cell-time">🔒 Finalizado</span>'
@@ -7514,9 +8287,9 @@ function renderOrganizerGuestsTable() {
             <div class="colleague-cell-email">${escapeHtml(c.email)}</div>
           </td>
           <td>${getAttendanceBadgeHtml(c.attendance)}${finalizedTag}</td>
-          <td>${companionHtml}</td>
-          <td>${getCompanionBadgeHtml(compStatus)}</td>
-          <td>${receiptHtml}</td>
+          <td>${firstCompanionHtml}${extrasNamesHtml}</td>
+          <td>${hasCompanion || extras.length === 0 ? getCompanionBadgeHtml(compStatus) : ''}${extrasStatusHtml}</td>
+          <td>${firstReceiptHtml}${extrasReceiptHtml}</td>
           <td class="col-actions">
             <div class="table-actions">
               ${payButtonHtml}
@@ -7553,20 +8326,28 @@ async function handleConfirmCompanion(colleagueId) {
   }
 }
 
-function openCancelCompanionModal(colleagueId) {
+function openCancelCompanionModal(colleagueId, extraId = null) {
   const colleague = appState.colleagues.find((c) => c.id === colleagueId);
   if (!colleague) return;
 
+  activeCancelExtraId = extraId;
+  const targetExtra = extraId
+    ? (colleague.extraCompanions || []).find((ec) => ec.id === extraId)
+    : null;
+
+  const targetName = targetExtra
+    ? targetExtra.name
+    : colleague.companionName || 'Acompanhante';
+
   $('cancel-companion-id').value = String(colleague.id);
-  $('cancel-companion-summary').textContent = `Você está cancelando a vaga do acompanhante "${
-    colleague.companionName || 'Acompanhante'
-  }" de ${colleague.name} (${colleague.email}). A vaga voltará imediatamente para a disponibilidade geral (+1 vaga livre).`;
+  $('cancel-companion-summary').textContent = `Você está cancelando a vaga do acompanhante "${targetName}" de ${colleague.name} (${colleague.email}). A vaga voltará imediatamente para a disponibilidade geral (+1 vaga livre).`;
   $('cancel-companion-reason').value = '';
   $('cancel-companion-modal').classList.remove('is-hidden');
   $('cancel-companion-reason').focus();
 }
 
 function closeCancelCompanionModal() {
+  activeCancelExtraId = null;
   $('cancel-companion-modal').classList.add('is-hidden');
 }
 
@@ -7574,8 +8355,12 @@ async function handleCancelCompanionSubmit(event) {
   event.preventDefault();
   const colleagueId = Number($('cancel-companion-id').value);
   const reason = $('cancel-companion-reason').value.trim();
+  const extraId = activeCancelExtraId;
 
-  const res = setCompanionPaymentStatus(appState, colleagueId, false, reason);
+  const res = extraId
+    ? setExtraCompanionStatus(appState, colleagueId, extraId, false, reason)
+    : setCompanionPaymentStatus(appState, colleagueId, false, reason);
+
   if (!res.ok) {
     showToast(res.error, 'danger');
     return;
@@ -7585,8 +8370,10 @@ async function handleCancelCompanionSubmit(event) {
   if (hasRemoteBackend()) {
     const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
       pin: appState.config.organizerPin,
-      subAction: 'setCompanionPaid',
-      data: { colleagueId, markAsPaid: false, cancelReason: reason },
+      subAction: extraId ? 'setExtraCompanionStatus' : 'setCompanionPaid',
+      data: extraId
+        ? { colleagueId, extraId, markAsPaid: false, cancelReason: reason }
+        : { colleagueId, markAsPaid: false, cancelReason: reason },
     });
     if (!remote.ok) {
       showToast(remote.error || 'Erro ao cancelar vaga no Google Sheets.', 'danger');
@@ -7725,6 +8512,7 @@ function populateSettingsForms() {
   $('cfg-event-location').value = cfg.eventLocation || '';
   $('cfg-organizer-contact').value = cfg.organizerContact || 'Organização da Equipe SUTI';
   $('cfg-organizer-pin').value = cfg.organizerPin || '1234';
+  $('cfg-extra-cooldown-hours').value = String(cfg.extraCompanionCooldownHours ?? 23);
 
   $('cfg-backend-url').value = cfg.backendUrl || '';
   $('cfg-require-otp').checked = Boolean(cfg.requireEmailOtp);
@@ -7827,6 +8615,10 @@ async function handleSaveEventSettings(event) {
     return;
   }
 
+  const rawCooldown = Number($('cfg-extra-cooldown-hours').value);
+  const extraCompanionCooldownHours =
+    Number.isFinite(rawCooldown) && rawCooldown >= 0 ? Math.min(168, Math.floor(rawCooldown)) : 23;
+
   const oldPin = appState.config.organizerPin;
   const nextState = {
     ...appState,
@@ -7839,6 +8631,7 @@ async function handleSaveEventSettings(event) {
       eventLocation: $('cfg-event-location').value.trim() || appState.config.eventLocation,
       organizerContact: $('cfg-organizer-contact').value.trim() || 'Organização da Equipe SUTI',
       organizerPin: newPin,
+      extraCompanionCooldownHours,
     },
   };
 
@@ -7894,11 +8687,20 @@ function openReceiptModal(receipt, titleSuffix = '', options = {}) {
   const cancelBtn = $('btn-cancel-from-receipt-modal');
 
   const colleagueId = options.colleagueId ?? null;
+  const extraId = options.extraId ?? null;
   const colleague = colleagueId ? appState.colleagues.find((c) => c.id === colleagueId) : null;
+  const extra = colleague && extraId && Array.isArray(colleague.extraCompanions)
+    ? colleague.extraCompanions.find((ec) => ec.id === extraId)
+    : null;
   const canCancelFromModal = Boolean(
-    options.allowCancel && colleague && colleague.hasCompanion && colleague.companionPaid
+    options.allowCancel && colleague && (
+      extra
+        ? (extra.paid || !extra.cancelled)
+        : (colleague.hasCompanion && colleague.companionPaid)
+    )
   );
   activeReceiptModalColleagueId = canCancelFromModal ? colleagueId : null;
+  activeReceiptModalExtraId = canCancelFromModal && extra ? extra.id : null;
   cancelBtn.classList.toggle('is-hidden', !canCancelFromModal);
 
   $('receipt-modal-title').textContent = titleSuffix
@@ -7931,6 +8733,7 @@ function openReceiptModal(receipt, titleSuffix = '', options = {}) {
 
 function closeReceiptModal() {
   activeReceiptModalColleagueId = null;
+  activeReceiptModalExtraId = null;
   $('btn-cancel-from-receipt-modal').classList.add('is-hidden');
   $('receipt-modal').classList.add('is-hidden');
   $('receipt-modal-body').innerHTML = '';
@@ -8786,6 +9589,17 @@ function bindEvents() {
           colleagueId: colleague.id,
         });
       }
+    } else if (action === 'view-extra-receipt') {
+      const colleague = appState.colleagues.find((c) => c.id === id);
+      const extraId = btn.dataset.extraId;
+      const extra = colleague?.extraCompanions?.find((ec) => ec.id === extraId);
+      if (extra?.receipt) {
+        openReceiptModal(extra.receipt, `${colleague.name} · Extra: ${extra.name}`, {
+          allowCancel: true,
+          colleagueId: colleague.id,
+          extraId: extra.id,
+        });
+      }
     } else if (action === 'edit-guest') {
       openEditGuestModal(id);
     }
@@ -8832,13 +9646,57 @@ function bindEvents() {
   // Modais
   $('btn-cancel-from-receipt-modal').addEventListener('click', () => {
     const targetId = activeReceiptModalColleagueId;
+    const targetExtraId = activeReceiptModalExtraId;
     closeReceiptModal();
-    if (targetId) openCancelCompanionModal(targetId);
+    if (targetId) openCancelCompanionModal(targetId, targetExtraId);
   });
   $('btn-close-receipt-modal').addEventListener('click', closeReceiptModal);
   $('btn-close-receipt-modal-footer').addEventListener('click', closeReceiptModal);
   $('receipt-modal').addEventListener('click', (e) => {
     if (e.target === $('receipt-modal')) closeReceiptModal();
+  });
+
+  // Acompanhantes extras (área do colaborador)
+  $('btn-open-extra-companion-modal')?.addEventListener('click', openExtraCompanionModal);
+  $('extra-companion-form')?.addEventListener('submit', handleReserveExtraCompanion);
+  $('btn-close-extra-modal')?.addEventListener('click', closeExtraCompanionModal);
+  $('btn-cancel-extra-modal')?.addEventListener('click', closeExtraCompanionModal);
+  $('extra-companion-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('extra-companion-modal')) closeExtraCompanionModal();
+  });
+  $('extra-companions-list')?.addEventListener('click', async (e) => {
+    const copyBtn = e.target.closest('button[data-extra-copy-pix]');
+    if (copyBtn) {
+      const code = copyBtn.dataset.extraCopyPix || '';
+      if (code) {
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast('Pix Copia e Cola copiado!', 'success');
+        } catch {
+          showToast('Não foi possível copiar o código Pix automaticamente.', 'warning');
+        }
+      }
+      return;
+    }
+
+    const viewBtn = e.target.closest('button[data-extra-view-receipt]');
+    if (viewBtn) {
+      const colleague = appState.colleagues.find((c) => c.id === currentColleagueId);
+      const extra = colleague?.extraCompanions?.find((ec) => ec.id === viewBtn.dataset.extraViewReceipt);
+      if (extra?.receipt) {
+        openReceiptModal(extra.receipt, `${extra.name} (Extra)`);
+      }
+    }
+  });
+  $('extra-companions-list')?.addEventListener('change', (e) => {
+    const input = e.target.closest('input[data-extra-upload-id]');
+    if (!input) return;
+    const extraId = input.dataset.extraUploadId;
+    const file = input.files?.[0];
+    input.value = '';
+    if (extraId && file) {
+      handleAttachExtraCompanionReceipt(extraId, file);
+    }
   });
 
   $('btn-close-edit-modal').addEventListener('click', closeEditGuestModal);
@@ -8885,6 +9743,7 @@ function bindEvents() {
     if (e.key === 'Escape') {
       closeAwardsVoteModal();
       closeFinalizeConfirmModal();
+      closeExtraCompanionModal();
       closeReceiptModal();
       closeEditGuestModal();
       closeCancelCompanionModal();

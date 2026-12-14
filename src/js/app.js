@@ -16,6 +16,7 @@ import {
   createInitialState,
 } from './constants.js';
 import {
+  attachExtraCompanionReceipt,
   buildNotificationEmailData,
   castAwardsCategoryVote,
   computeAwardsResults,
@@ -24,10 +25,13 @@ import {
   findColleagueByEmail,
   getCompanionStatus,
   getEligibleAwardsNominees,
+  getExtraCompanionEligibility,
   normalizeAwardsState,
   normalizeEmail,
   replaceCancelledCompanionReceipt,
+  reserveExtraCompanion,
   setCompanionPaymentStatus,
+  setExtraCompanionStatus,
   updateAwardsSettings,
   updateColleagueRsvp,
   updateColleaguesDirectory,
@@ -38,6 +42,7 @@ import { generatePixBrCode, normalizePixText, validatePixBrCode } from './pix.js
 import { renderQrSvg } from './qr.js';
 import { exportStateToCsv, parseBulkColleaguesText } from './csv.js';
 import {
+  attachRemoteExtraCompanionReceipt,
   castRemoteAwardsVote,
   fetchRemoteMyAwardsParticipation,
   fetchRemoteState,
@@ -47,6 +52,7 @@ import {
   pushRemoteOrganizerAction,
   replaceRemoteReceipt,
   requestEmailOtp,
+  reserveRemoteExtraCompanion,
   saveColleagueSession,
   saveLocalState,
   submitRemoteRsvp,
@@ -68,6 +74,9 @@ let pendingOtpEmail = null;
 let draftReceipt = null;
 let companionNameDebounceTimer = null;
 let activeReceiptModalColleagueId = null;
+let activeReceiptModalExtraId = null;
+let activeCancelExtraId = null;
+let extraModalBusy = false;
 let latestAutoSaveSeq = 0;
 let remoteWriteQueue = Promise.resolve();
 let initialRemoteSyncPromise = null;
@@ -455,11 +464,13 @@ function renderColleagueView() {
     finalizedCard.classList.remove('is-hidden');
     rsvpForm.classList.add('is-hidden');
     renderFinalizedSummaryCard(colleague, compStatus, contact);
+    renderExtraCompanionsSection(colleague);
     return;
   }
 
   finalizedCard.classList.add('is-hidden');
   rsvpForm.classList.remove('is-hidden');
+  renderExtraCompanionsSection(colleague);
 
   // Trava opções que tentariam remover apenas o acompanhante já bloqueado (mas permite desistência total)
   const companionLocked = Boolean(colleague.hasCompanion && colleague.companionPaid);
@@ -556,6 +567,268 @@ function renderFinalizedSummaryCard(colleague, compStatus, contact) {
       handleWithdrawAttendance();
     });
   }
+}
+
+function renderExtraCompanionsSection(colleague) {
+  const card = $('extra-companions-card');
+  const isGoing = colleague && colleague.attendance === ATTENDANCE.YES;
+  card.classList.toggle('is-hidden', !isGoing);
+  if (!isGoing) return;
+
+  const eligibility = getExtraCompanionEligibility(appState, colleague.id);
+  const addBtn = $('btn-open-extra-companion-modal');
+  addBtn.disabled = !eligibility.canAdd;
+
+  const hintEl = $('extra-companion-status-hint');
+  if (eligibility.canAdd) {
+    const cooldownHrs = Number(appState.config?.extraCompanionCooldownHours ?? 23);
+    hintEl.className = 'alert alert-info';
+    hintEl.textContent =
+      cooldownHrs > 0
+        ? `Existem ${eligibility.freeSpots} ${
+            eligibility.freeSpots === 1 ? 'vaga livre' : 'vagas livres'
+          } no momento. Após reservar, o próximo acompanhante extra libera em ${cooldownHrs}h.`
+        : `Existem ${eligibility.freeSpots} ${
+            eligibility.freeSpots === 1 ? 'vaga livre' : 'vagas livres'
+          } no momento. Você pode reservar uma vaga extra agora!`;
+  } else {
+    hintEl.className = 'alert alert-warning';
+    hintEl.textContent = eligibility.reason;
+  }
+
+  const extras = Array.isArray(colleague.extraCompanions) ? colleague.extraCompanions : [];
+  const listEl = $('extra-companions-list');
+  if (extras.length === 0) {
+    listEl.innerHTML = '';
+    return;
+  }
+
+  const cfg = appState.config;
+  let pixPayload = '';
+  if (cfg.pixKey && cfg.pixKey.trim()) {
+    try {
+      pixPayload = generatePixBrCode({
+        pixKey: cfg.pixKey,
+        receiverName: cfg.pixReceiverName,
+        receiverCity: cfg.pixReceiverCity,
+        txId: colleague.txId,
+        amount: COMPANION_PRICE,
+      }).payload;
+    } catch {
+      pixPayload = '';
+    }
+  }
+
+  listEl.innerHTML = extras
+    .map((ec, idx) => {
+      const statusBadge = ec.cancelled
+        ? '<span class="status-badge badge-red">Cancelado pela organização</span>'
+        : ec.paid
+          ? '<span class="status-badge badge-green">Confirmado (Pago)</span>'
+          : '<span class="status-badge badge-yellow">Vaga reservada · Aguardando comprovante</span>';
+
+      const statusClass = ec.cancelled ? 'is-cancelled' : ec.paid ? 'is-confirmed' : '';
+      const timeLabel = ec.confirmedAt
+        ? `Confirmado em ${formatDateTime(ec.confirmedAt)}`
+        : ec.reservedAt
+          ? `Reservado em ${formatDateTime(ec.reservedAt)}`
+          : '';
+      const cancelNote =
+        ec.cancelled && ec.cancelReason
+          ? `<div class="alert alert-danger" style="margin:0; font-size:0.84rem;">Motivo: ${escapeHtml(
+              ec.cancelReason
+            )}</div>`
+          : '';
+
+      const uploadBtn = !ec.paid
+        ? `<label class="btn btn-primary btn-sm" style="cursor:pointer;">
+             ${ec.cancelled ? 'Enviar Novo Comprovante' : 'Anexar Comprovante'}
+             <input type="file" class="is-hidden" data-extra-upload-id="${escapeHtml(
+               ec.id
+             )}" accept="image/png,image/jpeg,image/webp,application/pdf" />
+           </label>`
+        : '';
+
+      const copyPixBtn =
+        !ec.paid && pixPayload
+          ? `<button type="button" class="btn btn-outline btn-sm" data-extra-copy-pix="${escapeHtml(
+              pixPayload
+            )}">Copiar Pix R$ 45,00</button>`
+          : '';
+
+      const viewReceiptBtn = ec.receipt
+        ? `<button type="button" class="btn btn-outline btn-sm" data-extra-view-receipt="${escapeHtml(
+            ec.id
+          )}">Visualizar Comprovante</button>`
+        : '';
+
+      return `
+        <article class="extra-companion-item ${statusClass}">
+          <div class="extra-companion-top">
+            <div>
+              <strong>Acompanhante Extra #${idx + 1}: ${escapeHtml(ec.name)}</strong>
+              ${timeLabel ? `<div class="extra-companion-meta">${escapeHtml(timeLabel)}</div>` : ''}
+            </div>
+            ${statusBadge}
+          </div>
+          ${cancelNote}
+          <div class="extra-companion-actions">
+            ${copyPixBtn}
+            ${uploadBtn}
+            ${viewReceiptBtn}
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+function openExtraCompanionModal() {
+  const colleague = getActiveColleague();
+  if (!colleague) return;
+
+  const eligibility = getExtraCompanionEligibility(appState, colleague.id);
+  if (!eligibility.canAdd) {
+    showToast(eligibility.reason, 'warning');
+    return;
+  }
+
+  extraModalBusy = false;
+  $('extra-companion-name-input').value = '';
+  setAlert($('extra-companion-modal-error'), '');
+  $('extra-companion-modal-form-view').classList.remove('is-hidden');
+  $('extra-companion-modal-loading-view').classList.add('is-hidden');
+  $('extra-companion-modal').classList.remove('is-hidden');
+  document.body.classList.add('modal-open');
+  $('extra-companion-name-input').focus();
+}
+
+function closeExtraCompanionModal(force = false) {
+  if (extraModalBusy && !force) return;
+  extraModalBusy = false;
+  $('extra-companion-modal').classList.add('is-hidden');
+  $('extra-companion-modal-form-view').classList.remove('is-hidden');
+  $('extra-companion-modal-loading-view').classList.add('is-hidden');
+  document.body.classList.remove('modal-open');
+}
+
+async function handleReserveExtraCompanion(event) {
+  event.preventDefault();
+  if (extraModalBusy) return;
+
+  const colleague = getActiveColleague();
+  if (!colleague) {
+    closeExtraCompanionModal(true);
+    return;
+  }
+
+  const name = $('extra-companion-name-input').value.trim();
+  setAlert($('extra-companion-modal-error'), '');
+
+  const localRes = reserveExtraCompanion(appState, colleague.id, name);
+  if (!localRes.ok) {
+    setAlert($('extra-companion-modal-error'), localRes.error);
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  extraModalBusy = true;
+  $('extra-companion-modal-form-view').classList.add('is-hidden');
+  $('extra-companion-modal-loading-view').classList.remove('is-hidden');
+
+  try {
+    if (hasRemoteBackend()) {
+      const remoteRes = await reserveRemoteExtraCompanion(appState.config.backendUrl, {
+        email: colleague.email,
+        sessionToken: colleagueSession?.token || null,
+        companionName: name,
+      });
+
+      if (!remoteRes.ok) {
+        const errMsg = remoteRes.error || 'Falha ao reservar vaga extra no servidor.';
+        if (handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+          closeExtraCompanionModal(true);
+          return;
+        }
+        $('extra-companion-modal-loading-view').classList.add('is-hidden');
+        $('extra-companion-modal-form-view').classList.remove('is-hidden');
+        setAlert($('extra-companion-modal-error'), errMsg);
+        showToast(errMsg, 'danger');
+        return;
+      }
+
+      let committed = false;
+      if (remoteRes.state) {
+        const validated = validateAndNormalizeImportedState(remoteRes.state);
+        if (validated.ok) {
+          committed = commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+      if (!committed) commitState(localRes.state);
+    } else {
+      commitState(localRes.state);
+    }
+
+    closeExtraCompanionModal(true);
+    showToast('Vaga extra reservada! Agora anexe o comprovante Pix de R$ 45,00 para confirmar.', 'success');
+  } catch (err) {
+    $('extra-companion-modal-loading-view').classList.add('is-hidden');
+    $('extra-companion-modal-form-view').classList.remove('is-hidden');
+    const msg = err?.message || 'Erro inesperado ao reservar vaga.';
+    setAlert($('extra-companion-modal-error'), msg);
+    showToast(msg, 'danger');
+  } finally {
+    extraModalBusy = false;
+  }
+}
+
+async function handleAttachExtraCompanionReceipt(extraId, file) {
+  const colleague = getActiveColleague();
+  if (!colleague || !file) return;
+
+  const newReceipt = await prepareReceiptPayload(file);
+  if (!newReceipt) return;
+
+  const localRes = attachExtraCompanionReceipt(appState, colleague.id, extraId, newReceipt);
+  if (!localRes.ok) {
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  if (hasRemoteBackend()) {
+    showToast('Enviando comprovante do acompanhante extra...', 'info');
+    const remoteRes = await attachRemoteExtraCompanionReceipt(appState.config.backendUrl, {
+      email: colleague.email,
+      sessionToken: colleagueSession?.token || null,
+      extraId,
+      receipt: newReceipt,
+    });
+    if (!remoteRes.ok) {
+      const errMsg = remoteRes.error || 'Erro ao enviar comprovante para o servidor.';
+      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+        showToast(errMsg, 'danger');
+      }
+      return;
+    }
+    let committed = false;
+    if (remoteRes.state) {
+      const validated = validateAndNormalizeImportedState(remoteRes.state);
+      if (validated.ok) {
+        committed = commitState({
+          ...validated.state,
+          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+        });
+      }
+    }
+    if (!committed) commitState(localRes.state);
+  } else {
+    commitState(localRes.state);
+  }
+
+  showToast('Comprovante recebido! Vaga do acompanhante extra confirmada.', 'success');
 }
 
 function populateColleagueFormFromState(colleague, { clearError = true } = {}) {
@@ -1479,17 +1752,60 @@ function renderOrganizerGuestsTable() {
     .map((c) => {
       const compStatus = getCompanionStatus(c, metrics);
       const hasCompanion = c.attendance === ATTENDANCE.YES && c.hasCompanion;
-      const companionHtml = hasCompanion
+      const extras = c.attendance === ATTENDANCE.YES && Array.isArray(c.extraCompanions) ? c.extraCompanions : [];
+
+      const firstCompanionHtml = hasCompanion
         ? `<strong>${escapeHtml(c.companionName || '(nome pendente)')}</strong>${
             c.companionRequestedAt
               ? `<span class="companion-cell-time">Registrado: ${escapeHtml(formatDateTime(c.companionRequestedAt))}</span>`
               : ''
           }`
-        : '<span class="colleague-cell-email">—</span>';
+        : extras.length === 0
+          ? '<span class="colleague-cell-email">—</span>'
+          : '';
 
-      const receiptHtml = c.receipt
+      const extrasNamesHtml = extras
+        .map(
+          (ec, i) => `
+          <div style="margin-top:${hasCompanion || i > 0 ? '6px' : '0'};">
+            <strong>Extra #${i + 1}: ${escapeHtml(ec.name)}</strong>
+            <span class="companion-cell-time">${escapeHtml(
+              ec.confirmedAt
+                ? `Confirmado: ${formatDateTime(ec.confirmedAt)}`
+                : ec.reservedAt
+                  ? `Reservado: ${formatDateTime(ec.reservedAt)}`
+                  : ''
+            )}</span>
+          </div>`
+        )
+        .join('');
+
+      const extrasStatusHtml = extras
+        .map((ec) => {
+          const badge = ec.cancelled
+            ? '<span class="status-badge badge-red">Extra Cancelado</span>'
+            : ec.paid
+              ? '<span class="status-badge badge-green">Extra Confirmado</span>'
+              : '<span class="status-badge badge-yellow">Extra Reservado</span>';
+          return `<div style="margin-top:6px;">${badge}</div>`;
+        })
+        .join('');
+
+      const extrasReceiptHtml = extras
+        .map((ec, i) =>
+          ec.receipt
+            ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm" data-action="view-extra-receipt" data-id="${c.id}" data-extra-id="${escapeHtml(
+                ec.id
+              )}">Ver Extra #${i + 1}</button></div>`
+            : `<div style="margin-top:6px;"><span class="colleague-cell-email">Extra #${i + 1} s/ anexo</span></div>`
+        )
+        .join('');
+
+      const firstReceiptHtml = c.receipt
         ? `<button type="button" class="btn btn-outline btn-sm" data-action="view-receipt" data-id="${c.id}">Ver anexo</button>`
-        : '<span class="colleague-cell-email">Sem anexo</span>';
+        : extras.length === 0
+          ? '<span class="colleague-cell-email">Sem anexo</span>'
+          : '';
 
       const finalizedTag = c.finalized
         ? '<span class="companion-cell-time">🔒 Finalizado</span>'
@@ -1514,9 +1830,9 @@ function renderOrganizerGuestsTable() {
             <div class="colleague-cell-email">${escapeHtml(c.email)}</div>
           </td>
           <td>${getAttendanceBadgeHtml(c.attendance)}${finalizedTag}</td>
-          <td>${companionHtml}</td>
-          <td>${getCompanionBadgeHtml(compStatus)}</td>
-          <td>${receiptHtml}</td>
+          <td>${firstCompanionHtml}${extrasNamesHtml}</td>
+          <td>${hasCompanion || extras.length === 0 ? getCompanionBadgeHtml(compStatus) : ''}${extrasStatusHtml}</td>
+          <td>${firstReceiptHtml}${extrasReceiptHtml}</td>
           <td class="col-actions">
             <div class="table-actions">
               ${payButtonHtml}
@@ -1553,20 +1869,28 @@ async function handleConfirmCompanion(colleagueId) {
   }
 }
 
-function openCancelCompanionModal(colleagueId) {
+function openCancelCompanionModal(colleagueId, extraId = null) {
   const colleague = appState.colleagues.find((c) => c.id === colleagueId);
   if (!colleague) return;
 
+  activeCancelExtraId = extraId;
+  const targetExtra = extraId
+    ? (colleague.extraCompanions || []).find((ec) => ec.id === extraId)
+    : null;
+
+  const targetName = targetExtra
+    ? targetExtra.name
+    : colleague.companionName || 'Acompanhante';
+
   $('cancel-companion-id').value = String(colleague.id);
-  $('cancel-companion-summary').textContent = `Você está cancelando a vaga do acompanhante "${
-    colleague.companionName || 'Acompanhante'
-  }" de ${colleague.name} (${colleague.email}). A vaga voltará imediatamente para a disponibilidade geral (+1 vaga livre).`;
+  $('cancel-companion-summary').textContent = `Você está cancelando a vaga do acompanhante "${targetName}" de ${colleague.name} (${colleague.email}). A vaga voltará imediatamente para a disponibilidade geral (+1 vaga livre).`;
   $('cancel-companion-reason').value = '';
   $('cancel-companion-modal').classList.remove('is-hidden');
   $('cancel-companion-reason').focus();
 }
 
 function closeCancelCompanionModal() {
+  activeCancelExtraId = null;
   $('cancel-companion-modal').classList.add('is-hidden');
 }
 
@@ -1574,8 +1898,12 @@ async function handleCancelCompanionSubmit(event) {
   event.preventDefault();
   const colleagueId = Number($('cancel-companion-id').value);
   const reason = $('cancel-companion-reason').value.trim();
+  const extraId = activeCancelExtraId;
 
-  const res = setCompanionPaymentStatus(appState, colleagueId, false, reason);
+  const res = extraId
+    ? setExtraCompanionStatus(appState, colleagueId, extraId, false, reason)
+    : setCompanionPaymentStatus(appState, colleagueId, false, reason);
+
   if (!res.ok) {
     showToast(res.error, 'danger');
     return;
@@ -1585,8 +1913,10 @@ async function handleCancelCompanionSubmit(event) {
   if (hasRemoteBackend()) {
     const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
       pin: appState.config.organizerPin,
-      subAction: 'setCompanionPaid',
-      data: { colleagueId, markAsPaid: false, cancelReason: reason },
+      subAction: extraId ? 'setExtraCompanionStatus' : 'setCompanionPaid',
+      data: extraId
+        ? { colleagueId, extraId, markAsPaid: false, cancelReason: reason }
+        : { colleagueId, markAsPaid: false, cancelReason: reason },
     });
     if (!remote.ok) {
       showToast(remote.error || 'Erro ao cancelar vaga no Google Sheets.', 'danger');
@@ -1725,6 +2055,7 @@ function populateSettingsForms() {
   $('cfg-event-location').value = cfg.eventLocation || '';
   $('cfg-organizer-contact').value = cfg.organizerContact || 'Organização da Equipe SUTI';
   $('cfg-organizer-pin').value = cfg.organizerPin || '1234';
+  $('cfg-extra-cooldown-hours').value = String(cfg.extraCompanionCooldownHours ?? 23);
 
   $('cfg-backend-url').value = cfg.backendUrl || '';
   $('cfg-require-otp').checked = Boolean(cfg.requireEmailOtp);
@@ -1827,6 +2158,10 @@ async function handleSaveEventSettings(event) {
     return;
   }
 
+  const rawCooldown = Number($('cfg-extra-cooldown-hours').value);
+  const extraCompanionCooldownHours =
+    Number.isFinite(rawCooldown) && rawCooldown >= 0 ? Math.min(168, Math.floor(rawCooldown)) : 23;
+
   const oldPin = appState.config.organizerPin;
   const nextState = {
     ...appState,
@@ -1839,6 +2174,7 @@ async function handleSaveEventSettings(event) {
       eventLocation: $('cfg-event-location').value.trim() || appState.config.eventLocation,
       organizerContact: $('cfg-organizer-contact').value.trim() || 'Organização da Equipe SUTI',
       organizerPin: newPin,
+      extraCompanionCooldownHours,
     },
   };
 
@@ -1894,11 +2230,20 @@ function openReceiptModal(receipt, titleSuffix = '', options = {}) {
   const cancelBtn = $('btn-cancel-from-receipt-modal');
 
   const colleagueId = options.colleagueId ?? null;
+  const extraId = options.extraId ?? null;
   const colleague = colleagueId ? appState.colleagues.find((c) => c.id === colleagueId) : null;
+  const extra = colleague && extraId && Array.isArray(colleague.extraCompanions)
+    ? colleague.extraCompanions.find((ec) => ec.id === extraId)
+    : null;
   const canCancelFromModal = Boolean(
-    options.allowCancel && colleague && colleague.hasCompanion && colleague.companionPaid
+    options.allowCancel && colleague && (
+      extra
+        ? (extra.paid || !extra.cancelled)
+        : (colleague.hasCompanion && colleague.companionPaid)
+    )
   );
   activeReceiptModalColleagueId = canCancelFromModal ? colleagueId : null;
+  activeReceiptModalExtraId = canCancelFromModal && extra ? extra.id : null;
   cancelBtn.classList.toggle('is-hidden', !canCancelFromModal);
 
   $('receipt-modal-title').textContent = titleSuffix
@@ -1931,6 +2276,7 @@ function openReceiptModal(receipt, titleSuffix = '', options = {}) {
 
 function closeReceiptModal() {
   activeReceiptModalColleagueId = null;
+  activeReceiptModalExtraId = null;
   $('btn-cancel-from-receipt-modal').classList.add('is-hidden');
   $('receipt-modal').classList.add('is-hidden');
   $('receipt-modal-body').innerHTML = '';
@@ -2786,6 +3132,17 @@ function bindEvents() {
           colleagueId: colleague.id,
         });
       }
+    } else if (action === 'view-extra-receipt') {
+      const colleague = appState.colleagues.find((c) => c.id === id);
+      const extraId = btn.dataset.extraId;
+      const extra = colleague?.extraCompanions?.find((ec) => ec.id === extraId);
+      if (extra?.receipt) {
+        openReceiptModal(extra.receipt, `${colleague.name} · Extra: ${extra.name}`, {
+          allowCancel: true,
+          colleagueId: colleague.id,
+          extraId: extra.id,
+        });
+      }
     } else if (action === 'edit-guest') {
       openEditGuestModal(id);
     }
@@ -2832,13 +3189,57 @@ function bindEvents() {
   // Modais
   $('btn-cancel-from-receipt-modal').addEventListener('click', () => {
     const targetId = activeReceiptModalColleagueId;
+    const targetExtraId = activeReceiptModalExtraId;
     closeReceiptModal();
-    if (targetId) openCancelCompanionModal(targetId);
+    if (targetId) openCancelCompanionModal(targetId, targetExtraId);
   });
   $('btn-close-receipt-modal').addEventListener('click', closeReceiptModal);
   $('btn-close-receipt-modal-footer').addEventListener('click', closeReceiptModal);
   $('receipt-modal').addEventListener('click', (e) => {
     if (e.target === $('receipt-modal')) closeReceiptModal();
+  });
+
+  // Acompanhantes extras (área do colaborador)
+  $('btn-open-extra-companion-modal')?.addEventListener('click', openExtraCompanionModal);
+  $('extra-companion-form')?.addEventListener('submit', handleReserveExtraCompanion);
+  $('btn-close-extra-modal')?.addEventListener('click', closeExtraCompanionModal);
+  $('btn-cancel-extra-modal')?.addEventListener('click', closeExtraCompanionModal);
+  $('extra-companion-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('extra-companion-modal')) closeExtraCompanionModal();
+  });
+  $('extra-companions-list')?.addEventListener('click', async (e) => {
+    const copyBtn = e.target.closest('button[data-extra-copy-pix]');
+    if (copyBtn) {
+      const code = copyBtn.dataset.extraCopyPix || '';
+      if (code) {
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast('Pix Copia e Cola copiado!', 'success');
+        } catch {
+          showToast('Não foi possível copiar o código Pix automaticamente.', 'warning');
+        }
+      }
+      return;
+    }
+
+    const viewBtn = e.target.closest('button[data-extra-view-receipt]');
+    if (viewBtn) {
+      const colleague = appState.colleagues.find((c) => c.id === currentColleagueId);
+      const extra = colleague?.extraCompanions?.find((ec) => ec.id === viewBtn.dataset.extraViewReceipt);
+      if (extra?.receipt) {
+        openReceiptModal(extra.receipt, `${extra.name} (Extra)`);
+      }
+    }
+  });
+  $('extra-companions-list')?.addEventListener('change', (e) => {
+    const input = e.target.closest('input[data-extra-upload-id]');
+    if (!input) return;
+    const extraId = input.dataset.extraUploadId;
+    const file = input.files?.[0];
+    input.value = '';
+    if (extraId && file) {
+      handleAttachExtraCompanionReceipt(extraId, file);
+    }
   });
 
   $('btn-close-edit-modal').addEventListener('click', closeEditGuestModal);
@@ -2885,6 +3286,7 @@ function bindEvents() {
     if (e.key === 'Escape') {
       closeAwardsVoteModal();
       closeFinalizeConfirmModal();
+      closeExtraCompanionModal();
       closeReceiptModal();
       closeEditGuestModal();
       closeCancelCompanionModal();

@@ -38,6 +38,8 @@ export function computeDashboardMetrics(colleagues) {
   let desistencias = 0;
   let semResposta = 0;
   let acompanhantesPagos = 0;
+  let acompanhantesExtrasOcupados = 0;
+  let acompanhantesExtrasConfirmados = 0;
   let totalAcompanhantesSolicitados = 0;
   let acompanhantesCancelados = 0;
   let finalizados = 0;
@@ -63,17 +65,29 @@ export function computeDashboardMetrics(colleagues) {
         acompanhantesCancelados += 1;
       }
     }
+
+    if (c.attendance === ATTENDANCE.YES && Array.isArray(c.extraCompanions)) {
+      for (const ec of c.extraCompanions) {
+        if (!ec || ec.cancelled) {
+          if (ec?.cancelled) acompanhantesCancelados += 1;
+          continue;
+        }
+        acompanhantesExtrasOcupados += 1;
+        if (ec.paid) {
+          acompanhantesExtrasConfirmados += 1;
+        }
+      }
+    }
   }
 
-  const pessoasConfirmadas = colegasConfirmados + acompanhantesPagos;
-  const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + acompanhantesPagos;
-  const vagasLivresAcompanhantes = Math.max(
-    0,
-    MAX_CAPACITY - colegasConfirmados - semResposta - acompanhantesPagos
-  );
+  const totalAcompanhantesConfirmados = acompanhantesPagos + acompanhantesExtrasConfirmados;
+  const totalAcompanhantesOcupandoVaga = acompanhantesPagos + acompanhantesExtrasOcupados;
+  const pessoasConfirmadas = colegasConfirmados + totalAcompanhantesConfirmados;
+  const ocupacaoEfetivaEReservada = colegasConfirmados + semResposta + totalAcompanhantesOcupandoVaga;
+  const vagasLivresAcompanhantes = Math.max(0, MAX_CAPACITY - ocupacaoEfetivaEReservada);
 
   const acompanhantesNaoPagos =
-    totalAcompanhantesSolicitados - acompanhantesPagos - acompanhantesCancelados;
+    totalAcompanhantesSolicitados - acompanhantesPagos - (cCancelCount(colleagues));
   const aguardandoPagamento = vagasLivresAcompanhantes > 0 ? Math.max(0, acompanhantesNaoPagos) : 0;
   const filaDeEspera = vagasLivresAcompanhantes === 0 ? Math.max(0, acompanhantesNaoPagos) : 0;
 
@@ -85,17 +99,29 @@ export function computeDashboardMetrics(colleagues) {
     desistencias,
     semResposta,
     finalizados,
-    acompanhantesPagos,
+    acompanhantesPagos: totalAcompanhantesConfirmados,
+    acompanhantesExtrasOcupados,
+    acompanhantesExtrasConfirmados,
     acompanhantesCancelados,
-    totalAcompanhantesSolicitados,
+    totalAcompanhantesSolicitados: totalAcompanhantesSolicitados + acompanhantesExtrasOcupados,
     aguardandoPagamento,
     filaDeEspera,
     ocupacaoEfetivaEReservada,
     vagasLivresAcompanhantes,
     capacidadeAtingida: vagasLivresAcompanhantes === 0,
-    arrecadacaoConfirmada: acompanhantesPagos * COMPANION_PRICE,
+    arrecadacaoConfirmada: totalAcompanhantesConfirmados * COMPANION_PRICE,
     vagasLiberadasPorDesistencia: desistencias,
   };
+}
+
+function cCancelCount(colleagues) {
+  let count = 0;
+  for (const c of colleagues) {
+    if (c.attendance === ATTENDANCE.YES && c.hasCompanion && c.companionCancelled) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -463,6 +489,9 @@ export function withdrawColleagueAttendance(state, colleagueId) {
   const hadPaidCompanion = Boolean(
     current.attendance === ATTENDANCE.YES && current.hasCompanion && current.companionPaid
   );
+  const activeExtras = Array.isArray(current.extraCompanions)
+    ? current.extraCompanions.filter((ec) => ec && !ec.cancelled)
+    : [];
   const now = new Date().toISOString();
 
   const updatedColleague = {
@@ -475,6 +504,16 @@ export function withdrawColleagueAttendance(state, colleagueId) {
     companionCancelReason: '',
     companionRequestedAt: null,
     receipt: null,
+    extraCompanions: (current.extraCompanions || []).map((ec) =>
+      ec && !ec.cancelled
+        ? {
+            ...ec,
+            paid: false,
+            cancelled: true,
+            cancelReason: 'Desistência do colaborador titular',
+          }
+        : ec
+    ),
     finalized: true,
     finalizedAt: current.finalizedAt || now,
     updatedAt: now,
@@ -492,7 +531,7 @@ export function withdrawColleagueAttendance(state, colleagueId) {
     },
     colleague: updatedColleague,
     metrics: nextMetrics,
-    releasedSpots: hadPaidCompanion ? 2 : 1,
+    releasedSpots: 1 + (hadPaidCompanion ? 1 : 0) + activeExtras.length,
   };
 }
 
@@ -1137,6 +1176,309 @@ export function updateAwardsSettings(state, updates = {}) {
       ...state,
       updatedAt: now,
       awards: nextAwards,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Módulo de Acompanhantes Extras (Reserva + Cooldown Parametrizável)
+// ---------------------------------------------------------------------------
+
+export function normalizeExtraCompanions(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const cleaned = [];
+  for (let i = 0; i < rawList.length; i += 1) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object') continue;
+    const name = String(item.name || '').trim();
+    if (!name) continue;
+    const paid = Boolean(item.paid);
+    const cancelled = !paid && Boolean(item.cancelled);
+    cleaned.push({
+      id: String(item.id || `ext_${i + 1}`).trim(),
+      name,
+      paid,
+      cancelled,
+      cancelReason: cancelled ? String(item.cancelReason || '').trim() : '',
+      reservedAt: item.reservedAt || null,
+      confirmedAt: paid ? item.confirmedAt || item.reservedAt || null : null,
+      receipt:
+        item.receipt && typeof item.receipt === 'object'
+          ? {
+              name: String(item.receipt.name || 'comprovante'),
+              type: String(item.receipt.type || 'application/octet-stream'),
+              size: Number(item.receipt.size || 0),
+              dataUrl: item.receipt.dataUrl ? String(item.receipt.dataUrl) : null,
+              driveUrl: item.receipt.driveUrl ? String(item.receipt.driveUrl) : null,
+              uploadedAt: item.receipt.uploadedAt || null,
+            }
+          : null,
+    });
+  }
+  return cleaned;
+}
+
+/**
+ * Verifica se o colaborador pode adicionar um novo acompanhante extra agora:
+ * - Precisa ter confirmado presença ("vou").
+ * - Precisa haver ao menos 1 vaga livre no totalizador (35 vagas).
+ * - Não pode ter adicionado nenhum acompanhante ativo (confirmado/reservado, não cancelado)
+ *   dentro da janela de `extraCompanionCooldownHours` (padrão 23h; 0 desativa a trava).
+ */
+export function getExtraCompanionEligibility(state, colleagueId, nowMs = Date.now()) {
+  const colleague = state.colleagues.find((c) => c.id === colleagueId);
+  if (!colleague) {
+    return { canAdd: false, reason: 'Colaborador não encontrado.', freeSpots: 0, remainingMs: 0, nextAllowedAt: null };
+  }
+
+  const metrics = computeDashboardMetrics(state.colleagues);
+  const freeSpots = metrics.vagasLivresAcompanhantes;
+
+  if (colleague.attendance !== ATTENDANCE.YES) {
+    return {
+      canAdd: false,
+      reason: 'Confirme sua presença ("Sim, eu vou!") para poder adicionar acompanhantes.',
+      freeSpots,
+      remainingMs: 0,
+      nextAllowedAt: null,
+    };
+  }
+
+  if (freeSpots <= 0) {
+    return {
+      canAdd: false,
+      reason: 'Todas as 35 vagas da confraternização já estão ocupadas ou reservadas no momento.',
+      freeSpots: 0,
+      remainingMs: 0,
+      nextAllowedAt: null,
+    };
+  }
+
+  const rawCooldown = Number(state.config?.extraCompanionCooldownHours);
+  const cooldownHours = Number.isFinite(rawCooldown) && rawCooldown >= 0 ? rawCooldown : 23;
+
+  if (cooldownHours > 0) {
+    const timestamps = [];
+    if (colleague.hasCompanion && colleague.companionPaid) {
+      const ts = Date.parse(colleague.companionRequestedAt || colleague.updatedAt || '');
+      if (Number.isFinite(ts)) timestamps.push(ts);
+    }
+    if (Array.isArray(colleague.extraCompanions)) {
+      for (const ec of colleague.extraCompanions) {
+        if (!ec || ec.cancelled) continue;
+        const ts = Date.parse(ec.confirmedAt || ec.reservedAt || '');
+        if (Number.isFinite(ts)) timestamps.push(ts);
+      }
+    }
+
+    if (timestamps.length > 0) {
+      const latestTs = Math.max(...timestamps);
+      const cooldownMs = cooldownHours * 3600 * 1000;
+      const elapsed = nowMs - latestTs;
+      if (elapsed < cooldownMs) {
+        const remainingMs = cooldownMs - elapsed;
+        const nextAllowedAt = new Date(latestTs + cooldownMs).toISOString();
+        const totalMins = Math.ceil(remainingMs / 60000);
+        const hrs = Math.floor(totalMins / 60);
+        const mins = totalMins % 60;
+        const waitLabel = hrs > 0 ? `${hrs}h ${mins}min` : `${mins}min`;
+        return {
+          canAdd: false,
+          reason: `Você adicionou um acompanhante recentemente. Próxima liberação em ${waitLabel}.`,
+          freeSpots,
+          remainingMs,
+          nextAllowedAt,
+        };
+      }
+    }
+  }
+
+  return {
+    canAdd: true,
+    reason: '',
+    freeSpots,
+    remainingMs: 0,
+    nextAllowedAt: null,
+  };
+}
+
+/**
+ * Reserva imediatamente 1 vaga extra para o colaborador (ocupando a vaga no totalizador),
+ * aguardando a confirmação pelo envio do comprovante Pix (R$ 45,00).
+ */
+export function reserveExtraCompanion(state, colleagueId, companionName, nowIso = new Date().toISOString()) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const cleanName = String(companionName || '').trim();
+  if (cleanName.length < 3) {
+    return { ok: false, error: 'Informe o nome completo do acompanhante (mínimo de 3 caracteres).' };
+  }
+
+  const nowMs = Date.parse(nowIso) || Date.now();
+  const eligibility = getExtraCompanionEligibility(state, colleagueId, nowMs);
+  if (!eligibility.canAdd) {
+    return { ok: false, error: eligibility.reason };
+  }
+
+  const current = state.colleagues[idx];
+  const extras = Array.isArray(current.extraCompanions) ? current.extraCompanions : [];
+  const newExtra = {
+    id: `ext_${nowMs}_${extras.length + 1}`,
+    name: cleanName,
+    paid: false,
+    cancelled: false,
+    cancelReason: '',
+    reservedAt: nowIso,
+    confirmedAt: null,
+    receipt: null,
+  };
+
+  const updatedColleague = {
+    ...current,
+    extraCompanions: [...extras, newExtra],
+    updatedAt: nowIso,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return { ok: false, error: 'Capacidade máxima de 35 vagas atingida.' };
+  }
+
+  return {
+    ok: true,
+    extraCompanion: newExtra,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    state: {
+      ...state,
+      updatedAt: nowIso,
+      colleagues: nextColleagues,
+    },
+  };
+}
+
+/**
+ * Anexa o comprovante Pix de um acompanhante extra reservado (ou reenvia após cancelamento),
+ * confirmando a vaga imediatamente.
+ */
+export function attachExtraCompanionReceipt(state, colleagueId, extraId, receipt, nowIso = new Date().toISOString()) {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+  if (!receipt || typeof receipt !== 'object') {
+    return { ok: false, error: 'Selecione um comprovante válido.' };
+  }
+
+  const current = state.colleagues[idx];
+  const extras = Array.isArray(current.extraCompanions) ? current.extraCompanions : [];
+  const ecIdx = extras.findIndex((e) => e.id === extraId);
+  if (ecIdx === -1) {
+    return { ok: false, error: 'Acompanhante extra não encontrado.' };
+  }
+
+  const target = extras[ecIdx];
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+  if (target.cancelled && metricsBefore.vagasLivresAcompanhantes <= 0) {
+    return {
+      ok: false,
+      error: 'Não há vaga livre disponível no momento para reconfirmar este acompanhante (35/35 vagas ocupadas).',
+    };
+  }
+
+  const updatedExtra = {
+    ...target,
+    paid: true,
+    cancelled: false,
+    cancelReason: '',
+    confirmedAt: target.confirmedAt || nowIso,
+    receipt,
+  };
+
+  const updatedColleague = {
+    ...current,
+    extraCompanions: extras.map((e, i) => (i === ecIdx ? updatedExtra : e)),
+    updatedAt: nowIso,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+  if (nextMetrics.ocupacaoEfetivaEReservada > MAX_CAPACITY) {
+    return { ok: false, error: 'Operação bloqueada: excede 35 vagas.' };
+  }
+
+  return {
+    ok: true,
+    extraCompanion: updatedExtra,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    state: {
+      ...state,
+      updatedAt: nowIso,
+      colleagues: nextColleagues,
+    },
+  };
+}
+
+/**
+ * Confirma ou cancela a vaga de um acompanhante extra (Modo Organizador).
+ * Cancelar libera +1 vaga imediatamente para ser usada por qualquer colega.
+ */
+export function setExtraCompanionStatus(state, colleagueId, extraId, markAsPaid, cancelReason = '') {
+  const idx = state.colleagues.findIndex((c) => c.id === colleagueId);
+  if (idx === -1) {
+    return { ok: false, error: 'Colaborador não encontrado.' };
+  }
+
+  const current = state.colleagues[idx];
+  const extras = Array.isArray(current.extraCompanions) ? current.extraCompanions : [];
+  const ecIdx = extras.findIndex((e) => e.id === extraId);
+  if (ecIdx === -1) {
+    return { ok: false, error: 'Acompanhante extra não encontrado.' };
+  }
+
+  const target = extras[ecIdx];
+  const targetPaid = Boolean(markAsPaid);
+  const metricsBefore = computeDashboardMetrics(state.colleagues);
+
+  if (targetPaid && target.cancelled && metricsBefore.vagasLivresAcompanhantes <= 0) {
+    return {
+      ok: false,
+      error: 'Confirmação bloqueada: 35/35 vagas ocupadas ou reservadas.',
+    };
+  }
+
+  const now = new Date().toISOString();
+  const updatedExtra = {
+    ...target,
+    paid: targetPaid,
+    cancelled: !targetPaid,
+    cancelReason: targetPaid ? '' : String(cancelReason || '').trim(),
+    confirmedAt: targetPaid ? target.confirmedAt || now : target.confirmedAt,
+  };
+
+  const updatedColleague = {
+    ...current,
+    extraCompanions: extras.map((e, i) => (i === ecIdx ? updatedExtra : e)),
+    updatedAt: now,
+  };
+
+  const nextColleagues = state.colleagues.map((c, i) => (i === idx ? updatedColleague : c));
+  const nextMetrics = computeDashboardMetrics(nextColleagues);
+
+  return {
+    ok: true,
+    extraCompanion: updatedExtra,
+    colleague: updatedColleague,
+    metrics: nextMetrics,
+    state: {
+      ...state,
+      updatedAt: now,
+      colleagues: nextColleagues,
     },
   };
 }

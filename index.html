@@ -530,6 +530,24 @@
               <span class="saved-timestamp" id="colleague-last-updated"></span>
             </div>
           </form>
+
+          <!-- Acompanhantes Extras (disponível para quem confirmou "Vou", mesmo após finalizar) -->
+          <div id="extra-companions-card" class="extra-companions-section is-hidden">
+            <div class="extra-companions-header">
+              <div>
+                <h3>Acompanhantes Extras (R$ 45,00)</h3>
+                <p class="field-hint">
+                  Respeitando o limite de vagas e o intervalo entre adições, você pode reservar vagas extras e confirmar com o comprovante Pix.
+                </p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-open-extra-companion-modal">
+                + Adicionar Acompanhante Extra
+              </button>
+            </div>
+
+            <div class="alert alert-info is-hidden" id="extra-companion-status-hint"></div>
+            <div class="extra-companions-list" id="extra-companions-list"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -852,6 +870,12 @@
               <div class="form-group">
                 <label for="cfg-organizer-pin">Novo PIN ou Senha do Organizador (4 a 20 caracteres)</label>
                 <input type="text" id="cfg-organizer-pin" minlength="4" maxlength="20" placeholder="Padrão: 1234" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-extra-cooldown-hours">Intervalo entre acompanhantes extras (em horas)</label>
+                <input type="number" id="cfg-extra-cooldown-hours" min="0" max="168" step="1" placeholder="23" />
+                <small class="field-hint">Padrão: <strong>23 horas</strong>. Defina <strong>0</strong> quando não quiser mais limitar por tempo.</small>
               </div>
 
               <button type="submit" class="btn btn-primary" id="btn-save-event-settings">

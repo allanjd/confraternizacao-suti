@@ -19,6 +19,7 @@ var SHEET_CONFIG = 'Config';
 var SHEET_AWARDS_CATS = 'AwardsCategorias';
 var SHEET_AWARDS_COUNTS = 'AwardsContagem';
 var SHEET_AWARDS_PARTICIPATION = 'AwardsParticipacao';
+var SHEET_EXTRA_COMPANIONS = 'AcompanhantesExtras';
 var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI_HOMOLOG';
 
 var DEFAULT_AWARDS_CATEGORIES_GS = [
@@ -85,6 +86,14 @@ function doPost(e) {
       return jsonResponse(handleWithdrawAttendance_(payload));
     }
 
+    if (action === 'reserveExtraCompanion') {
+      return jsonResponse(handleReserveExtraCompanion_(payload));
+    }
+
+    if (action === 'attachExtraCompanionReceipt') {
+      return jsonResponse(handleAttachExtraCompanionReceipt_(payload));
+    }
+
     if (action === 'castAwardsVote') {
       return jsonResponse(handleCastAwardsVote_(payload));
     }
@@ -131,6 +140,7 @@ function ensureSheets_() {
       ['pixReceiverName', 'EQUIPE SUTI'],
       ['pixReceiverCity', 'CUIABA'],
       ['requireEmailOtp', 'true'],
+      ['extraCompanionCooldownHours', '23'],
     ];
     configSheet.getRange(2, 1, defaults.length, 2).setValues(defaults);
   }
@@ -202,12 +212,31 @@ function ensureSheets_() {
     awardsPartSheet.appendRow(['VoterID', 'CategoryID', 'VotadoEm']);
   }
 
+  var extraSheet = ss.getSheetByName(SHEET_EXTRA_COMPANIONS);
+  if (!extraSheet) {
+    extraSheet = ss.insertSheet(SHEET_EXTRA_COMPANIONS);
+    extraSheet.appendRow([
+      'ColleagueID',
+      'ExtraID',
+      'Name',
+      'Paid',
+      'Cancelled',
+      'CancelReason',
+      'ReservedAt',
+      'ConfirmedAt',
+      'ReceiptName',
+      'ReceiptType',
+      'ReceiptDriveUrl',
+    ]);
+  }
+
   return {
     guestsSheet: guestsSheet,
     configSheet: configSheet,
     awardsCatsSheet: awardsCatsSheet,
     awardsCountsSheet: awardsCountsSheet,
     awardsPartSheet: awardsPartSheet,
+    extraSheet: extraSheet,
   };
 }
 
@@ -228,6 +257,7 @@ function readStateFromSpreadsheet_(options) {
     pixReceiverCity: 'CUIABA',
     backendUrl: '',
     requireEmailOtp: true,
+    extraCompanionCooldownHours: 23,
   };
 
   var awardsVotingOpen = true;
@@ -238,6 +268,9 @@ function readStateFromSpreadsheet_(options) {
     var v = cfgValues[r][1];
     if (k === 'requireEmailOtp') {
       config[k] = String(v).toLowerCase() === 'true' || v === true;
+    } else if (k === 'extraCompanionCooldownHours') {
+      var parsedCooldown = Number(v);
+      config[k] = isFinite(parsedCooldown) && parsedCooldown >= 0 ? parsedCooldown : 23;
     } else if (k === 'awardsVotingOpen') {
       awardsVotingOpen = String(v).toLowerCase() !== 'false' && v !== false;
     } else if (k === 'awardsResultsPublished') {
@@ -245,6 +278,39 @@ function readStateFromSpreadsheet_(options) {
     } else if (k) {
       config[k] = String(v || '');
     }
+  }
+
+  var extraValues = sheets.extraSheet.getDataRange().getValues();
+  var extrasByColleagueId = {};
+  for (var erIdx = 1; erIdx < extraValues.length; erIdx++) {
+    var er = extraValues[erIdx];
+    var eColId = Number(er[0]);
+    var eId = String(er[1] || '').trim();
+    if (!eColId || !eId) continue;
+    var eDriveUrl = String(er[10] || '');
+    var eReceiptName = String(er[8] || '');
+    var eReceiptType = String(er[9] || '');
+    if (!extrasByColleagueId[String(eColId)]) extrasByColleagueId[String(eColId)] = [];
+    extrasByColleagueId[String(eColId)].push({
+      id: eId,
+      name: String(er[2] || '').trim(),
+      paid: er[3] === true || String(er[3]).toLowerCase() === 'true',
+      cancelled: er[4] === true || String(er[4]).toLowerCase() === 'true',
+      cancelReason: er[5] ? String(er[5]) : '',
+      reservedAt: er[6] ? String(er[6]) : null,
+      confirmedAt: er[7] ? String(er[7]) : null,
+      receipt:
+        eDriveUrl || eReceiptName
+          ? {
+              name: eReceiptName || 'comprovante',
+              type: eReceiptType || 'application/octet-stream',
+              size: 0,
+              dataUrl: null,
+              driveUrl: eDriveUrl || null,
+              uploadedAt: er[7] ? String(er[7]) : er[6] ? String(er[6]) : null,
+            }
+          : null,
+    });
   }
 
   var guestValues = sheets.guestsSheet.getDataRange().getValues();
@@ -278,6 +344,7 @@ function readStateFromSpreadsheet_(options) {
               uploadedAt: row[12] ? String(row[12]) : null,
             }
           : null,
+      extraCompanions: extrasByColleagueId[String(id)] || [],
       updatedAt: row[12] ? String(row[12]) : null,
       finalized: row[13] === true || String(row[13]).toLowerCase() === 'true',
       finalizedAt: row[14] ? String(row[14]) : null,
@@ -367,8 +434,49 @@ function writeColleaguesToSheet_(colleagues) {
   sheets.guestsSheet.getRange(2, 1, rows.length, 17).setValues(rows);
 }
 
-function writeConfigToSheet_(config) {
+function writeExtraCompanionsToSheet_(colleagues) {
   var sheets = ensureSheets_();
+  var rows = [];
+  for (var i = 0; i < colleagues.length; i++) {
+    var c = colleagues[i];
+    var extras = c.extraCompanions || [];
+    for (var j = 0; j < extras.length; j++) {
+      var ec = extras[j];
+      rows.push([
+        c.id,
+        ec.id,
+        ec.name || '',
+        Boolean(ec.paid),
+        Boolean(ec.cancelled),
+        ec.cancelReason || '',
+        ec.reservedAt || '',
+        ec.confirmedAt || '',
+        ec.receipt ? ec.receipt.name || '' : '',
+        ec.receipt ? ec.receipt.type || '' : '',
+        ec.receipt ? ec.receipt.driveUrl || '' : '',
+      ]);
+    }
+  }
+  sheets.extraSheet.clearContents();
+  sheets.extraSheet.appendRow([
+    'ColleagueID',
+    'ExtraID',
+    'Name',
+    'Paid',
+    'Cancelled',
+    'CancelReason',
+    'ReservedAt',
+    'ConfirmedAt',
+    'ReceiptName',
+    'ReceiptType',
+    'ReceiptDriveUrl',
+  ]);
+  if (rows.length > 0) {
+    sheets.extraSheet.getRange(2, 1, rows.length, 11).setValues(rows);
+  }
+}
+
+function writeConfigToSheet_(config) {
   var keys = [
     'eventTitle',
     'eventSubtitle',
@@ -380,26 +488,43 @@ function writeConfigToSheet_(config) {
     'pixReceiverName',
     'pixReceiverCity',
     'requireEmailOtp',
+    'extraCompanionCooldownHours',
   ];
-  var rows = keys.map(function (k) {
-    return [k, k === 'requireEmailOtp' ? String(Boolean(config[k])) : String(config[k] || '')];
-  });
-  sheets.configSheet.getRange(2, 1, rows.length, 2).setValues(rows);
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    var val;
+    if (k === 'requireEmailOtp') {
+      val = String(Boolean(config[k]));
+    } else if (k === 'extraCompanionCooldownHours') {
+      var num = Number(config[k]);
+      val = String(isFinite(num) && num >= 0 ? num : 23);
+    } else {
+      val = String(config[k] || '');
+    }
+    upsertConfigKey_(k, val);
+  }
 }
 
 function computeOccupancy_(colleagues) {
   var confirmed = 0;
   var unanswered = 0;
   var paid = 0;
+  var extrasOccupied = 0;
   for (var i = 0; i < colleagues.length; i++) {
     var c = colleagues[i];
     if (c.attendance === 'vou') confirmed++;
     else if (c.attendance !== 'nao_vou') unanswered++;
     if (c.attendance === 'vou' && c.hasCompanion && c.companionPaid) paid++;
+    if (c.attendance === 'vou' && Array.isArray(c.extraCompanions)) {
+      for (var j = 0; j < c.extraCompanions.length; j++) {
+        if (!c.extraCompanions[j].cancelled) extrasOccupied++;
+      }
+    }
   }
+  var occupied = confirmed + unanswered + paid + extrasOccupied;
   return {
-    occupied: confirmed + unanswered + paid,
-    free: Math.max(0, MAX_CAPACITY - confirmed - unanswered - paid),
+    occupied: occupied,
+    free: Math.max(0, MAX_CAPACITY - occupied),
   };
 }
 
@@ -802,7 +927,170 @@ function handleWithdrawAttendance_(payload) {
   c.finalizedAt = c.finalizedAt || now;
   c.updatedAt = now;
 
+  var extrasChanged = false;
+  if (Array.isArray(c.extraCompanions)) {
+    for (var ex = 0; ex < c.extraCompanions.length; ex++) {
+      if (!c.extraCompanions[ex].cancelled) {
+        c.extraCompanions[ex].paid = false;
+        c.extraCompanions[ex].cancelled = true;
+        c.extraCompanions[ex].cancelReason = 'Desistência do colaborador.';
+        extrasChanged = true;
+      }
+    }
+  }
+
   writeColleaguesToSheet_(state.colleagues);
+  if (extrasChanged) {
+    writeExtraCompanionsToSheet_(state.colleagues);
+  }
+  return { ok: true, state: readStateFromSpreadsheet_() };
+}
+
+// ---------------------------------------------------------------------------
+// Acompanhantes Extras (Reserva com Cooldown + Anexo de Comprovante)
+// ---------------------------------------------------------------------------
+function handleReserveExtraCompanion_(payload) {
+  var state = readStateFromSpreadsheet_();
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var idx = -1;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var c = state.colleagues[idx];
+  if (c.attendance !== 'vou') {
+    return { ok: false, error: 'Apenas colaboradores com presença confirmada podem adicionar acompanhantes extras.' };
+  }
+
+  var name = String(payload.name || '').trim();
+  if (name.length < 3) {
+    return { ok: false, error: 'Informe o nome completo do acompanhante extra.' };
+  }
+
+  var occ = computeOccupancy_(state.colleagues);
+  if (occ.free <= 0) {
+    return { ok: false, error: 'Não há vagas disponíveis no momento (35/35 ocupadas ou reservadas).' };
+  }
+
+  var cooldownHours = Number(state.config.extraCompanionCooldownHours);
+  if (!isFinite(cooldownHours) || cooldownHours < 0) cooldownHours = 23;
+
+  if (cooldownHours > 0) {
+    var nowMs = new Date().getTime();
+    var latestMs = 0;
+
+    if (c.hasCompanion && c.companionPaid && !c.companionCancelled && c.companionRequestedAt) {
+      var firstMs = new Date(c.companionRequestedAt).getTime();
+      if (isFinite(firstMs) && firstMs > latestMs) latestMs = firstMs;
+    }
+
+    var extras = c.extraCompanions || [];
+    for (var j = 0; j < extras.length; j++) {
+      var ec = extras[j];
+      if (ec.cancelled) continue;
+      var ts = ec.confirmedAt || ec.reservedAt;
+      if (ts) {
+        var ecMs = new Date(ts).getTime();
+        if (isFinite(ecMs) && ecMs > latestMs) latestMs = ecMs;
+      }
+    }
+
+    var cooldownMs = cooldownHours * 3600000;
+    if (latestMs > 0 && nowMs - latestMs < cooldownMs) {
+      return {
+        ok: false,
+        error: 'Aguarde o intervalo de ' + cooldownHours + 'h após a última adição para incluir outro acompanhante extra.',
+      };
+    }
+  }
+
+  var now = new Date().toISOString();
+  if (!Array.isArray(c.extraCompanions)) c.extraCompanions = [];
+  c.extraCompanions.push({
+    id: 'ext_' + new Date().getTime() + '_' + Math.floor(Math.random() * 1000),
+    name: name,
+    paid: false,
+    cancelled: false,
+    cancelReason: '',
+    reservedAt: now,
+    confirmedAt: null,
+    receipt: null,
+  });
+
+  if (computeOccupancy_(state.colleagues).occupied > MAX_CAPACITY) {
+    return { ok: false, error: 'Operação bloqueada: excede 35 vagas.' };
+  }
+
+  writeExtraCompanionsToSheet_(state.colleagues);
+  return { ok: true, state: readStateFromSpreadsheet_() };
+}
+
+function handleAttachExtraCompanionReceipt_(payload) {
+  var state = readStateFromSpreadsheet_();
+  var email = String(payload.email || '').trim().toLowerCase();
+
+  if (!validateColleagueSession_(state, email, payload.sessionToken)) {
+    return { ok: false, error: 'Sessão expirada. Solicite um novo código OTP por e-mail.' };
+  }
+
+  var idx = -1;
+  for (var i = 0; i < state.colleagues.length; i++) {
+    if (state.colleagues[i].email === email) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+  var c = state.colleagues[idx];
+  if (c.attendance !== 'vou') {
+    return { ok: false, error: 'Apenas colaboradores com presença confirmada podem enviar comprovante extra.' };
+  }
+
+  var extraId = String(payload.extraId || '').trim();
+  var targetExtra = null;
+  var extras = c.extraCompanions || [];
+  for (var j = 0; j < extras.length; j++) {
+    if (extras[j].id === extraId) {
+      targetExtra = extras[j];
+      break;
+    }
+  }
+  if (!targetExtra) return { ok: false, error: 'Acompanhante extra não encontrado.' };
+
+  if (!payload.receipt || !payload.receipt.dataUrl) {
+    return { ok: false, error: 'Envie um arquivo de comprovante válido (imagem ou PDF).' };
+  }
+
+  if (targetExtra.cancelled) {
+    var occ = computeOccupancy_(state.colleagues);
+    if (occ.free <= 0) {
+      return { ok: false, error: 'Não há vagas disponíveis para reativar este acompanhante extra.' };
+    }
+  }
+
+  var savedReceipt = saveReceiptToDrive_(c.txId + '_extra', payload.receipt);
+  var now = new Date().toISOString();
+  targetExtra.receipt = savedReceipt;
+  targetExtra.paid = true;
+  targetExtra.cancelled = false;
+  targetExtra.cancelReason = '';
+  targetExtra.confirmedAt = now;
+
+  if (computeOccupancy_(state.colleagues).occupied > MAX_CAPACITY) {
+    return { ok: false, error: 'Operação bloqueada: excede 35 vagas.' };
+  }
+
+  writeExtraCompanionsToSheet_(state.colleagues);
   return { ok: true, state: readStateFromSpreadsheet_() };
 }
 
@@ -848,6 +1136,58 @@ function handleOrganizerAction_(payload) {
       emailSent = sendNotificationEmail_('cancellation', state.colleagues[idx], state.config, reason);
     }
     return { ok: true, emailSent: emailSent, state: readStateFromSpreadsheet_() };
+  }
+
+  if (sub === 'setExtraCompanionStatus') {
+    var colIdx = -1;
+    for (var ci = 0; ci < state.colleagues.length; ci++) {
+      if (state.colleagues[ci].id === Number(data.colleagueId)) {
+        colIdx = ci;
+        break;
+      }
+    }
+    if (colIdx === -1) return { ok: false, error: 'Colaborador não encontrado.' };
+
+    var targetCol = state.colleagues[colIdx];
+    var extrasList = targetCol.extraCompanions || [];
+    var extraTarget = null;
+    for (var ei = 0; ei < extrasList.length; ei++) {
+      if (extrasList[ei].id === String(data.extraId || '')) {
+        extraTarget = extrasList[ei];
+        break;
+      }
+    }
+    if (!extraTarget) return { ok: false, error: 'Acompanhante extra não encontrado.' };
+
+    var markPaid = Boolean(data.markAsPaid);
+    var cancelReason = String(data.cancelReason || '').trim();
+    if (markPaid && extraTarget.cancelled && computeOccupancy_(state.colleagues).free <= 0) {
+      return { ok: false, error: 'Bloqueado: 35/35 vagas ocupadas ou reservadas.' };
+    }
+
+    extraTarget.paid = markPaid;
+    extraTarget.cancelled = !markPaid;
+    extraTarget.cancelReason = markPaid ? '' : cancelReason;
+    if (markPaid && !extraTarget.confirmedAt) {
+      extraTarget.confirmedAt = now;
+    }
+    writeExtraCompanionsToSheet_(state.colleagues);
+
+    var extraEmailSent = false;
+    if (!markPaid) {
+      extraEmailSent = sendNotificationEmail_(
+        'cancellation',
+        {
+          name: targetCol.name,
+          email: targetCol.email,
+          txId: targetCol.txId,
+          companionName: (extraTarget.name || 'Acompanhante') + ' (Acompanhante Extra)',
+        },
+        state.config,
+        cancelReason
+      );
+    }
+    return { ok: true, emailSent: extraEmailSent, state: readStateFromSpreadsheet_() };
   }
 
   if (sub === 'updateDirectory') {

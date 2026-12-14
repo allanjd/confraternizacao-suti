@@ -2288,17 +2288,33 @@ body.modal-open {
   }
 }
 
-.awards-categories-buttons {
+.awards-rules-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+
+.awards-rules-list li strong {
+  color: var(--text-primary);
+}
+
+.awards-categories-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .awards-cat-btn {
   width: 100%;
+  height: 100%;
   text-align: left;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
   gap: 14px;
   padding: 16px 18px;
@@ -2337,6 +2353,13 @@ body.modal-open {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .awards-categories-buttons {
+    grid-template-columns: 1fr;
+  }
 }
 
 .awards-modal-subtitle {
@@ -2943,10 +2966,11 @@ body.modal-open {
         <div class="awards-hero-copy">
           <span class="awards-kicker">EDIÇÃO ESPECIAL · VOTO ANÔNIMO E SECRETO</span>
           <h2>SUTI Awards — Premiação da Equipe</h2>
-          <p>
-            Todos os colaboradores cadastrados podem votar nas categorias que quiserem (1 voto por categoria, sem registro de quem votou em quem).
-            <strong>Só podem receber votos colegas que confirmaram presença</strong> e não é permitido votar em si mesmo!
-          </p>
+          <ul class="awards-rules-list">
+            <li><strong>Sigilo total:</strong> 1 (um) voto por categoria, sem vínculo entre quem vota e quem recebe o voto.</li>
+            <li><strong>Elegibilidade:</strong> apenas colegas com presença confirmada podem receber votos.</li>
+            <li><strong>Fair play:</strong> não é permitido votar em si mesmo.</li>
+          </ul>
         </div>
         <div class="awards-hero-status">
           <span class="status-badge badge-blue" id="awards-global-status-badge">Votação Aberta</span>

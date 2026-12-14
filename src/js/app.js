@@ -698,6 +698,25 @@ function renderExtraCompanionsSection(colleague) {
     .join('');
 }
 
+function showProcessingModal(
+  title = 'Processando solicitação...',
+  subtitle = 'Atualizando dados na planilha Google Sheets...'
+) {
+  const modal = $('global-loading-modal');
+  if (!modal) return;
+  $('global-loading-title').textContent = title;
+  $('global-loading-subtitle').textContent = subtitle;
+  modal.classList.remove('is-hidden');
+  document.body.classList.add('modal-open');
+}
+
+function hideProcessingModal() {
+  const modal = $('global-loading-modal');
+  if (!modal) return;
+  modal.classList.add('is-hidden');
+  document.body.classList.remove('modal-open');
+}
+
 function openExtraCompanionModal() {
   const colleague = getActiveColleague();
   if (!colleague) return;
@@ -804,46 +823,53 @@ async function handleAttachExtraCompanionReceipt(extraId, file) {
   const colleague = getActiveColleague();
   if (!colleague || !file) return;
 
-  const newReceipt = await prepareReceiptPayload(file);
-  if (!newReceipt) return;
+  showProcessingModal(
+    'Enviando comprovante...',
+    'Salvando arquivo no Google Drive e confirmando a vaga do acompanhante extra...'
+  );
+  try {
+    const newReceipt = await prepareReceiptPayload(file);
+    if (!newReceipt) return;
 
-  const localRes = attachExtraCompanionReceipt(appState, colleague.id, extraId, newReceipt);
-  if (!localRes.ok) {
-    showToast(localRes.error, 'danger');
-    return;
-  }
-
-  if (hasRemoteBackend()) {
-    showToast('Enviando comprovante do acompanhante extra...', 'info');
-    const remoteRes = await attachRemoteExtraCompanionReceipt(appState.config.backendUrl, {
-      email: colleague.email,
-      sessionToken: colleagueSession?.token || null,
-      extraId,
-      receipt: newReceipt,
-    });
-    if (!remoteRes.ok) {
-      const errMsg = remoteRes.error || 'Erro ao enviar comprovante para o servidor.';
-      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
-        showToast(errMsg, 'danger');
-      }
+    const localRes = attachExtraCompanionReceipt(appState, colleague.id, extraId, newReceipt);
+    if (!localRes.ok) {
+      showToast(localRes.error, 'danger');
       return;
     }
-    let committed = false;
-    if (remoteRes.state) {
-      const validated = validateAndNormalizeImportedState(remoteRes.state);
-      if (validated.ok) {
-        committed = commitState({
-          ...validated.state,
-          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
-        });
-      }
-    }
-    if (!committed) commitState(localRes.state);
-  } else {
-    commitState(localRes.state);
-  }
 
-  showToast('Comprovante recebido! Vaga do acompanhante extra confirmada.', 'success');
+    if (hasRemoteBackend()) {
+      const remoteRes = await attachRemoteExtraCompanionReceipt(appState.config.backendUrl, {
+        email: colleague.email,
+        sessionToken: colleagueSession?.token || null,
+        extraId,
+        receipt: newReceipt,
+      });
+      if (!remoteRes.ok) {
+        const errMsg = remoteRes.error || 'Erro ao enviar comprovante para o servidor.';
+        if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+          showToast(errMsg, 'danger');
+        }
+        return;
+      }
+      let committed = false;
+      if (remoteRes.state) {
+        const validated = validateAndNormalizeImportedState(remoteRes.state);
+        if (validated.ok) {
+          committed = commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+      if (!committed) commitState(localRes.state);
+    } else {
+      commitState(localRes.state);
+    }
+
+    showToast('Comprovante recebido! Vaga do acompanhante extra confirmada.', 'success');
+  } finally {
+    hideProcessingModal();
+  }
 }
 
 function populateColleagueFormFromState(colleague, { clearError = true } = {}) {
@@ -1176,60 +1202,67 @@ async function processReceiptFile(file) {
  */
 async function handleReplaceCancelledReceipt(file) {
   const colleague = getActiveColleague();
-  if (!colleague) return;
+  if (!colleague || !file) return;
 
-  const newReceipt = await prepareReceiptPayload(file);
-  if (!newReceipt) return;
+  showProcessingModal(
+    'Enviando novo comprovante...',
+    'Substituindo comprovante no Google Drive e atualizando a planilha...'
+  );
+  try {
+    const newReceipt = await prepareReceiptPayload(file);
+    if (!newReceipt) return;
 
-  const localRes = replaceCancelledCompanionReceipt(appState, colleague.id, newReceipt);
-  if (!localRes.ok) {
-    showToast(localRes.error, 'danger');
-    return;
-  }
-
-  if (hasRemoteBackend()) {
-    showToast('Enviando novo comprovante...', 'info');
-    const remoteRes = await replaceRemoteReceipt(appState.config.backendUrl, {
-      email: colleague.email,
-      sessionToken: colleagueSession?.token || null,
-      receipt: newReceipt,
-    });
-    if (!remoteRes.ok) {
-      const errMsg = remoteRes.error || 'Erro ao enviar novo comprovante para o servidor.';
-      if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
-        showToast(errMsg, 'danger');
-      }
+    const localRes = replaceCancelledCompanionReceipt(appState, colleague.id, newReceipt);
+    if (!localRes.ok) {
+      showToast(localRes.error, 'danger');
       return;
     }
-    let committed = false;
-    if (remoteRes.state) {
-      const validated = validateAndNormalizeImportedState(remoteRes.state);
-      if (validated.ok) {
-        committed = commitState({
-          ...validated.state,
-          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
-        });
+
+    if (hasRemoteBackend()) {
+      const remoteRes = await replaceRemoteReceipt(appState.config.backendUrl, {
+        email: colleague.email,
+        sessionToken: colleagueSession?.token || null,
+        receipt: newReceipt,
+      });
+      if (!remoteRes.ok) {
+        const errMsg = remoteRes.error || 'Erro ao enviar novo comprovante para o servidor.';
+        if (!handleRemoteSessionExpiredIfNeeded(errMsg, colleague)) {
+          showToast(errMsg, 'danger');
+        }
+        return;
       }
+      let committed = false;
+      if (remoteRes.state) {
+        const validated = validateAndNormalizeImportedState(remoteRes.state);
+        if (validated.ok) {
+          committed = commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+      if (!committed) {
+        commitState(localRes.state);
+      }
+    } else {
+      if (!commitState(localRes.state)) return;
     }
-    if (!committed) {
-      commitState(localRes.state);
+
+    const refreshed = getActiveColleague();
+    if (refreshed) {
+      draftReceipt = refreshed.receipt ? { ...refreshed.receipt } : null;
     }
-  } else {
-    if (!commitState(localRes.state)) return;
-  }
 
-  const refreshed = getActiveColleague();
-  if (refreshed) {
-    draftReceipt = refreshed.receipt ? { ...refreshed.receipt } : null;
-  }
-
-  if (localRes.justConfirmedCompanion) {
-    showToast('Novo comprovante recebido! Vaga do acompanhante reconfirmada e bloqueada.', 'success');
-  } else {
-    showToast(
-      'Novo comprovante enviado e substituído! Sem vagas livres no momento — acompanhante na Fila de Espera.',
-      'warning'
-    );
+    if (localRes.justConfirmedCompanion) {
+      showToast('Novo comprovante recebido! Vaga do acompanhante reconfirmada e bloqueada.', 'success');
+    } else {
+      showToast(
+        'Novo comprovante enviado e substituído! Sem vagas livres no momento — acompanhante na Fila de Espera.',
+        'warning'
+      );
+    }
+  } finally {
+    hideProcessingModal();
   }
 }
 
@@ -1926,18 +1959,26 @@ async function handleCancelCompanionSubmit(event) {
 
   let emailSentByServer = false;
   if (hasRemoteBackend()) {
-    const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
-      pin: appState.config.organizerPin,
-      subAction: extraId ? 'setExtraCompanionStatus' : 'setCompanionPaid',
-      data: extraId
-        ? { colleagueId, extraId, markAsPaid: false, cancelReason: reason }
-        : { colleagueId, markAsPaid: false, cancelReason: reason },
-    });
-    if (!remote.ok) {
-      showToast(remote.error || 'Erro ao cancelar vaga no Google Sheets.', 'danger');
-      return;
+    showProcessingModal(
+      'Cancelando vaga do acompanhante...',
+      'Atualizando planilha e enviando notificação por e-mail...'
+    );
+    try {
+      const remote = await pushRemoteOrganizerAction(appState.config.backendUrl, {
+        pin: appState.config.organizerPin,
+        subAction: extraId ? 'setExtraCompanionStatus' : 'setCompanionPaid',
+        data: extraId
+          ? { colleagueId, extraId, markAsPaid: false, cancelReason: reason }
+          : { colleagueId, markAsPaid: false, cancelReason: reason },
+      });
+      if (!remote.ok) {
+        showToast(remote.error || 'Erro ao cancelar vaga no Google Sheets.', 'danger');
+        return;
+      }
+      emailSentByServer = Boolean(remote.emailSent);
+    } finally {
+      hideProcessingModal();
     }
-    emailSentByServer = Boolean(remote.emailSent);
   }
 
   if (commitState(res.state)) {

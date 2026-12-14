@@ -1307,6 +1307,24 @@
     </div>
   </div>
 
+  <!-- Modal Global de Processamento (bloqueia cliques repetidos durante chamadas ao servidor) -->
+  <div
+    class="modal-backdrop is-hidden"
+    id="global-loading-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="global-loading-title"
+  >
+    <div class="modal-dialog modal-confirm">
+      <div class="finalize-loading-view" role="status" aria-live="polite">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h3 id="global-loading-title">Processando solicitação...</h3>
+        <p id="global-loading-subtitle">Atualizando dados na planilha Google Sheets...</p>
+        <span class="finalize-loading-hint">Aguarde um instante, não feche esta janela.</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Container de Notificações (Toasts) -->
   <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
 

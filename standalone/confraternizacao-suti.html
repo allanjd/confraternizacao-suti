@@ -9943,7 +9943,7 @@ function bindEvents() {
 
     const viewBtn = e.target.closest('button[data-extra-view-receipt]');
     if (viewBtn) {
-      const colleague = appState.colleagues.find((c) => c.id === currentColleagueId);
+      const colleague = getActiveColleague();
       const extra = colleague?.extraCompanions?.find((ec) => ec.id === viewBtn.dataset.extraViewReceipt);
       if (extra?.receipt) {
         openReceiptModal(extra.receipt, `${extra.name} (Extra)`);

@@ -21,14 +21,14 @@ var SHEET_AWARDS_VOTES = 'AwardsVotos';
 var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI_HOMOLOG';
 
 var DEFAULT_AWARDS_CATEGORIES_GS = [
-  ['cat_1', '🔥', 'Apagador de Incêndios', 'Resolve a bomba de sexta-feira às 17h55 sem perder a pose.'],
-  ['cat_2', '🎙️', 'Mudo na Call', 'Fica falando com o microfone desligado até alguém avisar no chat.'],
-  ['cat_3', '☕', 'Movido a Café', 'Não responde nem "bom dia" antes da segunda xícara.'],
-  ['cat_4', '💻', 'Na Minha Máquina Funciona', 'A culpa é sempre do navegador, do cache ou do usuário.'],
-  ['cat_5', '🕵️', 'Rei/Rainha do Ctrl+C / Ctrl+V', 'Ninguém sabe de onde veio a solução, mas resolveu o chamado.'],
-  ['cat_6', '🧘', 'Paciência de Jó', 'Explica pela 15ª vez como limpar o cache com um sorriso no rosto.'],
-  ['cat_7', '📊', 'Senhor(a) das Planilhas', 'Se pudesse, rodava até o sistema operacional dentro do Excel.'],
-  ['cat_8', '⚡', 'Já Tentou Reiniciar?', 'A primeira e mais poderosa solução para 99% dos problemas.'],
+  ['cat_1', '🔍', 'Troféu Google (Oráculo da SUTI)', 'Quando ninguém sabe onde está o erro, encontra a resposta em segundos.'],
+  ['cat_2', '🧠', 'Troféu GPT (Superinteligência Nativa)', 'A prova viva de que nenhuma rede neural supera um cérebro afiado em plena operação.'],
+  ['cat_3', '💬', 'Troféu WhatsApp (Mensageiro Sem Limites)', 'Mantém a equipe conectada, mesmo quando o grupo chega a 99+ mensagens!'],
+  ['cat_4', '🛡️', 'Troféu Firewall (Guardião Supremo do GLPI)', 'Nenhuma demanda sem chamado aberto passa pela sua barreira.'],
+  ['cat_5', '⚡', 'Troféu Processador (Núcleo Multi-Thread)', 'Roda dez projetos, três reuniões e um chamado crítico ao mesmo tempo sem travar.'],
+  ['cat_6', '👻', 'Troféu Erro 404 (Entidade Fantasma)', 'Mestre do modo furtivo: some do radar e reaparece na hora certa, pronto para a missão.'],
+  ['cat_7', '📞', 'Troféu Alô, SUTI? (Guardião do Ramal)', 'Sempre na linha de frente atendendo, orientando e resolvendo com agilidade no HelpDesk.'],
+  ['cat_8', '⌨️', 'Troféu sudo Contestador (Especialista em Override)', 'Abre um pull request até para as ideias da chefia, com argumentos e espírito de equipe.'],
 ];
 
 function doGet() {

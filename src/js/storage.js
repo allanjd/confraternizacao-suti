@@ -235,6 +235,13 @@ export async function attachRemoteExtraCompanionReceipt(backendUrl, { email, ses
 }
 
 /**
+ * Dispara checagem no servidor para expirar reservas extras sem comprovante há mais de 1 hora.
+ */
+export async function expireRemotePendingExtras(backendUrl) {
+  return callGasBackend(backendUrl, 'expirePendingExtras', {});
+}
+
+/**
  * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
  */
 export async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {

@@ -1488,3 +1488,68 @@ export function setExtraCompanionStatus(state, colleagueId, extraId, markAsPaid,
     },
   };
 }
+
+export const EXTRA_RESERVATION_EXPIRATION_MS = 60 * 60 * 1000; // 1 hora
+
+/**
+ * Cancela automaticamente reservas de acompanhantes extras que ficaram mais de 1 hora
+ * sem envio do comprovante Pix, devolvendo as vagas para a disponibilidade geral.
+ */
+export function expirePendingExtraCompanions(state, nowMs = Date.now()) {
+  let expiredCount = 0;
+  const nowIso = new Date(nowMs).toISOString();
+
+  const nextColleagues = state.colleagues.map((colleague) => {
+    if (!Array.isArray(colleague.extraCompanions) || colleague.extraCompanions.length === 0) {
+      return colleague;
+    }
+
+    let colleagueChanged = false;
+    const nextExtras = colleague.extraCompanions.map((ec) => {
+      if (!ec || ec.paid || ec.cancelled || ec.receipt || !ec.reservedAt) {
+        return ec;
+      }
+      const reservedMs = Date.parse(ec.reservedAt);
+      if (!Number.isFinite(reservedMs)) return ec;
+      if (nowMs - reservedMs >= EXTRA_RESERVATION_EXPIRATION_MS) {
+        expiredCount += 1;
+        colleagueChanged = true;
+        return {
+          ...ec,
+          paid: false,
+          cancelled: true,
+          cancelReason: 'Reserva expirada automaticamente após 1 hora sem envio do comprovante Pix.',
+        };
+      }
+      return ec;
+    });
+
+    if (!colleagueChanged) return colleague;
+    return {
+      ...colleague,
+      extraCompanions: nextExtras,
+      updatedAt: nowIso,
+    };
+  });
+
+  if (expiredCount === 0) {
+    return {
+      ok: true,
+      expiredCount: 0,
+      metrics: computeDashboardMetrics(state.colleagues),
+      state,
+    };
+  }
+
+  return {
+    ok: true,
+    expiredCount,
+    metrics: computeDashboardMetrics(nextColleagues),
+    state: {
+      ...state,
+      updatedAt: nowIso,
+      colleagues: nextColleagues,
+    },
+  };
+}
+

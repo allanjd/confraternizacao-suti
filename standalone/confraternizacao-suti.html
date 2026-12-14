@@ -5752,6 +5752,71 @@ function setExtraCompanionStatus(state, colleagueId, extraId, markAsPaid, cancel
   };
 }
 
+const EXTRA_RESERVATION_EXPIRATION_MS = 60 * 60 * 1000; // 1 hora
+
+/**
+ * Cancela automaticamente reservas de acompanhantes extras que ficaram mais de 1 hora
+ * sem envio do comprovante Pix, devolvendo as vagas para a disponibilidade geral.
+ */
+function expirePendingExtraCompanions(state, nowMs = Date.now()) {
+  let expiredCount = 0;
+  const nowIso = new Date(nowMs).toISOString();
+
+  const nextColleagues = state.colleagues.map((colleague) => {
+    if (!Array.isArray(colleague.extraCompanions) || colleague.extraCompanions.length === 0) {
+      return colleague;
+    }
+
+    let colleagueChanged = false;
+    const nextExtras = colleague.extraCompanions.map((ec) => {
+      if (!ec || ec.paid || ec.cancelled || ec.receipt || !ec.reservedAt) {
+        return ec;
+      }
+      const reservedMs = Date.parse(ec.reservedAt);
+      if (!Number.isFinite(reservedMs)) return ec;
+      if (nowMs - reservedMs >= EXTRA_RESERVATION_EXPIRATION_MS) {
+        expiredCount += 1;
+        colleagueChanged = true;
+        return {
+          ...ec,
+          paid: false,
+          cancelled: true,
+          cancelReason: 'Reserva expirada automaticamente após 1 hora sem envio do comprovante Pix.',
+        };
+      }
+      return ec;
+    });
+
+    if (!colleagueChanged) return colleague;
+    return {
+      ...colleague,
+      extraCompanions: nextExtras,
+      updatedAt: nowIso,
+    };
+  });
+
+  if (expiredCount === 0) {
+    return {
+      ok: true,
+      expiredCount: 0,
+      metrics: computeDashboardMetrics(state.colleagues),
+      state,
+    };
+  }
+
+  return {
+    ok: true,
+    expiredCount,
+    metrics: computeDashboardMetrics(nextColleagues),
+    state: {
+      ...state,
+      updatedAt: nowIso,
+      colleagues: nextColleagues,
+    },
+  };
+}
+
+
 
 // === src/js/qr.js ===
 /**
@@ -6588,6 +6653,13 @@ async function attachRemoteExtraCompanionReceipt(backendUrl, { email, sessionTok
 }
 
 /**
+ * Dispara checagem no servidor para expirar reservas extras sem comprovante há mais de 1 hora.
+ */
+async function expireRemotePendingExtras(backendUrl) {
+  return callGasBackend(backendUrl, 'expirePendingExtras', {});
+}
+
+/**
  * Envia atualização administrativa do organizador (validada por PIN no backend GAS).
  */
 async function pushRemoteOrganizerAction(backendUrl, { pin, subAction, data }) {
@@ -6805,6 +6877,37 @@ async function syncFromRemoteIfConfigured(silent = true) {
     if (!silent) showToast('Dados sincronizados com a planilha Google Sheets!', 'success');
   } else if (!silent) {
     showToast(res.error || 'Não foi possível sincronizar com o servidor.', 'danger');
+  }
+}
+
+async function runAsyncExtraExpirationCheck() {
+  try {
+    const hasAnyPending = appState.colleagues.some(
+      (c) =>
+        Array.isArray(c.extraCompanions) &&
+        c.extraCompanions.some((ec) => ec && !ec.paid && !ec.cancelled && !ec.receipt)
+    );
+    if (!hasAnyPending) return;
+
+    if (hasRemoteBackend()) {
+      const res = await expireRemotePendingExtras(appState.config.backendUrl);
+      if (res?.ok && res.expiredCount > 0 && res.state && !formHasPendingInteraction) {
+        const validated = validateAndNormalizeImportedState(res.state);
+        if (validated.ok) {
+          commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+    } else {
+      const localRes = expirePendingExtraCompanions(appState);
+      if (localRes.expiredCount > 0) {
+        commitState(localRes.state);
+      }
+    }
+  } catch {
+    // Checagem assíncrona em background não deve interromper a experiência do usuário
   }
 }
 
@@ -9930,6 +10033,7 @@ function init() {
   renderAll();
   initialRemoteSyncPromise = syncFromRemoteIfConfigured(true).finally(() => {
     initialRemoteSyncPromise = null;
+    runAsyncExtraExpirationCheck();
   });
 }
 

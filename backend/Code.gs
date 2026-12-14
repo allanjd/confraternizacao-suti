@@ -94,6 +94,10 @@ function doPost(e) {
       return jsonResponse(handleAttachExtraCompanionReceipt_(payload));
     }
 
+    if (action === 'expirePendingExtras') {
+      return jsonResponse(handleExpirePendingExtras_());
+    }
+
     if (action === 'castAwardsVote') {
       return jsonResponse(handleCastAwardsVote_(payload));
     }
@@ -1092,6 +1096,35 @@ function handleAttachExtraCompanionReceipt_(payload) {
 
   writeExtraCompanionsToSheet_(state.colleagues);
   return { ok: true, state: readStateFromSpreadsheet_() };
+}
+
+function handleExpirePendingExtras_() {
+  var state = readStateFromSpreadsheet_();
+  var nowMs = new Date().getTime();
+  var expirationMs = 60 * 60 * 1000; // 1 hora
+  var expiredCount = 0;
+
+  for (var i = 0; i < state.colleagues.length; i++) {
+    var extras = state.colleagues[i].extraCompanions || [];
+    for (var j = 0; j < extras.length; j++) {
+      var ec = extras[j];
+      if (!ec || ec.paid || ec.cancelled || ec.receipt || !ec.reservedAt) continue;
+      var reservedMs = new Date(ec.reservedAt).getTime();
+      if (isFinite(reservedMs) && nowMs - reservedMs >= expirationMs) {
+        ec.paid = false;
+        ec.cancelled = true;
+        ec.cancelReason = 'Reserva expirada automaticamente após 1 hora sem envio do comprovante Pix.';
+        expiredCount++;
+      }
+    }
+  }
+
+  if (expiredCount === 0) {
+    return { ok: true, expiredCount: 0 };
+  }
+
+  writeExtraCompanionsToSheet_(state.colleagues);
+  return { ok: true, expiredCount: expiredCount, state: readStateFromSpreadsheet_() };
 }
 
 // ---------------------------------------------------------------------------

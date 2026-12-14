@@ -21,6 +21,7 @@ import {
   castAwardsCategoryVote,
   computeAwardsResults,
   computeDashboardMetrics,
+  expirePendingExtraCompanions,
   finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
@@ -44,6 +45,7 @@ import { exportStateToCsv, parseBulkColleaguesText } from './csv.js';
 import {
   attachRemoteExtraCompanionReceipt,
   castRemoteAwardsVote,
+  expireRemotePendingExtras,
   fetchRemoteMyAwardsParticipation,
   fetchRemoteState,
   finalizeRemoteRsvp,
@@ -255,6 +257,37 @@ async function syncFromRemoteIfConfigured(silent = true) {
     if (!silent) showToast('Dados sincronizados com a planilha Google Sheets!', 'success');
   } else if (!silent) {
     showToast(res.error || 'Não foi possível sincronizar com o servidor.', 'danger');
+  }
+}
+
+async function runAsyncExtraExpirationCheck() {
+  try {
+    const hasAnyPending = appState.colleagues.some(
+      (c) =>
+        Array.isArray(c.extraCompanions) &&
+        c.extraCompanions.some((ec) => ec && !ec.paid && !ec.cancelled && !ec.receipt)
+    );
+    if (!hasAnyPending) return;
+
+    if (hasRemoteBackend()) {
+      const res = await expireRemotePendingExtras(appState.config.backendUrl);
+      if (res?.ok && res.expiredCount > 0 && res.state && !formHasPendingInteraction) {
+        const validated = validateAndNormalizeImportedState(res.state);
+        if (validated.ok) {
+          commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+          });
+        }
+      }
+    } else {
+      const localRes = expirePendingExtraCompanions(appState);
+      if (localRes.expiredCount > 0) {
+        commitState(localRes.state);
+      }
+    }
+  } catch {
+    // Checagem assíncrona em background não deve interromper a experiência do usuário
   }
 }
 
@@ -3380,6 +3413,7 @@ function init() {
   renderAll();
   initialRemoteSyncPromise = syncFromRemoteIfConfigured(true).finally(() => {
     initialRemoteSyncPromise = null;
+    runAsyncExtraExpirationCheck();
   });
 }
 

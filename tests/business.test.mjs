@@ -15,6 +15,7 @@ import {
   castAwardsCategoryVote,
   computeAwardsResults,
   computeDashboardMetrics,
+  expirePendingExtraCompanions,
   finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
@@ -653,6 +654,34 @@ test('Cancelamento pelo organizador e desistência do colaborador liberam vagas 
   assert.equal(withdrawRes.ok, true);
   assert.equal(withdrawRes.metrics.acompanhantesExtrasOcupados, 0);
   assert.equal(withdrawRes.metrics.vagasLivresAcompanhantes, 8);
+});
+
+test('Reservas de acompanhantes extras sem comprovante por mais de 1 hora expiram automaticamente e devolvem a vaga', () => {
+  let state = createInitialState();
+  const t0 = Date.parse('2026-12-14T10:00:00.000Z');
+
+  state = updateColleagueRsvp(
+    state,
+    1,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+
+  // Reserva 1 sem comprovante
+  state = reserveExtraCompanion(state, 1, 'Sem Comprovante', new Date(t0).toISOString()).state;
+  assert.equal(computeDashboardMetrics(state.colleagues).vagasLivresAcompanhantes, 6);
+
+  // Com 59 minutos ainda não expira
+  const check59m = expirePendingExtraCompanions(state, t0 + 59 * 60_000);
+  assert.equal(check59m.expiredCount, 0);
+  assert.equal(check59m.metrics.vagasLivresAcompanhantes, 6);
+
+  // Com 61 minutos expira automaticamente e devolve a vaga (+1)
+  const check61m = expirePendingExtraCompanions(state, t0 + 61 * 60_000);
+  assert.equal(check61m.expiredCount, 1);
+  assert.equal(check61m.metrics.vagasLivresAcompanhantes, 7);
+  assert.equal(check61m.state.colleagues[0].extraCompanions[0].cancelled, true);
+  assert.match(check61m.state.colleagues[0].extraCompanions[0].cancelReason, /1 hora/i);
 });
 
 

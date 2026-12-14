@@ -466,3 +466,59 @@ test('SUTI AWARDS permite voto anônimo por categoria, aceita apenas indicados c
   assert.equal(upd.state.awards.resultsPublished, true);
 });
 
+test('Smoke test: src/js/app.js inicializa sem ReferenceError ou IDs ausentes no DOM', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const noop = () => {};
+  const makeEl = (id) => ({
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    checked: false,
+    disabled: false,
+    type: 'text',
+    style: {},
+    dataset: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    setAttribute: noop,
+    addEventListener: noop,
+    focus: noop,
+    select: noop,
+    querySelector: () => makeEl('q'),
+    querySelectorAll: () => [],
+  });
+  const els = new Map();
+  globalThis.window = {
+    location: {
+      pathname: '/confraternizacao-suti/homolog/',
+      origin: 'https://allanjd.github.io',
+      href: 'https://allanjd.github.io/confraternizacao-suti/homolog/',
+    },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    addEventListener: noop,
+    setTimeout: () => 1,
+    clearTimeout: noop,
+    confirm: () => true,
+  };
+  globalThis.document = {
+    title: '',
+    body: { classList: { add: noop, remove: noop, toggle: noop } },
+    getElementById: (id) => {
+      if (!ids.has(id)) return null;
+      if (!els.has(id)) els.set(id, makeEl(id));
+      return els.get(id);
+    },
+    querySelectorAll: () => [],
+    addEventListener: noop,
+    createElement: () => makeEl('created'),
+  };
+  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ ok: false, error: 'stub' }) });
+
+  await import('../src/js/app.js');
+  assert.ok(globalThis.document.title.includes('Confraternização da Equipe SUTI'));
+  assert.ok(els.get('sync-indicator-text').textContent.length > 0);
+});
+

@@ -10,6 +10,7 @@ import {
   ATTENDANCE,
   COMPANION_PRICE,
   COMPANION_STATUS,
+  IS_HOMOLOG,
   MAX_CAPACITY,
   STORAGE_KEY,
   createInitialState,
@@ -2386,6 +2387,12 @@ async function confirmAwardsVote() {
 
     closeAwardsVoteModal(true);
     showToast('Voto registrado com sucesso! 🏆', 'success');
+  } catch (err) {
+    $('awards-modal-loading-view').classList.add('is-hidden');
+    $('awards-modal-selection-view').classList.remove('is-hidden');
+    const msg = err?.message || 'Erro inesperado ao registrar voto. Tente novamente.';
+    setAlert($('awards-modal-error'), msg);
+    showToast(msg, 'danger');
   } finally {
     awardsModalBusy = false;
   }

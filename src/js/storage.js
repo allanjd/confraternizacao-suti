@@ -98,6 +98,9 @@ export async function callGasBackend(backendUrl, action, payload = {}) {
     return { ok: false, error: 'URL do Google Apps Script não configurada.' };
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -106,6 +109,7 @@ export async function callGasBackend(backendUrl, action, payload = {}) {
       credentials: 'omit',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action, ...payload }),
+      ...(controller ? { signal: controller.signal } : {}),
     });
 
     if (!response.ok) {
@@ -129,10 +133,18 @@ export async function callGasBackend(backendUrl, action, payload = {}) {
     }
     return data;
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      return {
+        ok: false,
+        error: 'Tempo limite esgotado ao aguardar resposta do Google Apps Script. Tente novamente.',
+      };
+    }
     return {
       ok: false,
       error: `Não foi possível conectar ao Google Apps Script (${err.message || err}). Verifique em Implantar > Gerenciar implantações se "Quem tem acesso" está definido como "Qualquer pessoa".`,
     };
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
   }
 }
 

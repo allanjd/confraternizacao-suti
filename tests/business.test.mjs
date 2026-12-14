@@ -592,8 +592,13 @@ test('Acompanhante extra reserva vaga imediatamente, exige comprovante para conf
     ...state,
     config: { ...state.config, extraCompanionCooldownHours: 0 },
   };
+  const roundTrip = validateAndNormalizeImportedState(state);
+  assert.equal(roundTrip.ok, true);
+  assert.equal(roundTrip.state.config.extraCompanionCooldownHours, 0);
+  assert.equal(roundTrip.state.colleagues[0].extraCompanions.length, 2);
+
   const res3Immediate = reserveExtraCompanion(
-    state,
+    roundTrip.state,
     1,
     'Carla Extra',
     new Date(after23h + 1000).toISOString()

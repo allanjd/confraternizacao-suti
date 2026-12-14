@@ -854,6 +854,7 @@ export function validateAndNormalizeImportedState(rawData) {
               uploadedAt: item.receipt.uploadedAt || null,
             }
           : null,
+      extraCompanions: attendance === ATTENDANCE.YES ? normalizeExtraCompanions(item.extraCompanions) : [],
       finalized: Boolean(item.finalized),
       finalizedAt: item.finalized ? item.finalizedAt || null : null,
       updatedAt: item.updatedAt || null,
@@ -869,6 +870,7 @@ export function validateAndNormalizeImportedState(rawData) {
   }
 
   const rawCfg = rawData.config && typeof rawData.config === 'object' ? rawData.config : {};
+  const parsedCooldown = Number(rawCfg.extraCompanionCooldownHours);
   const normalizedConfig = {
     ...DEFAULT_CONFIG,
     eventTitle: String(rawCfg.eventTitle || DEFAULT_CONFIG.eventTitle).trim(),
@@ -882,6 +884,10 @@ export function validateAndNormalizeImportedState(rawData) {
     pixReceiverCity: String(rawCfg.pixReceiverCity || DEFAULT_CONFIG.pixReceiverCity).trim(),
     backendUrl: String(rawCfg.backendUrl ?? DEFAULT_CONFIG.backendUrl ?? '').trim(),
     requireEmailOtp: Boolean(rawCfg.requireEmailOtp),
+    extraCompanionCooldownHours:
+      Number.isFinite(parsedCooldown) && parsedCooldown >= 0
+        ? parsedCooldown
+        : DEFAULT_CONFIG.extraCompanionCooldownHours,
   };
 
   return {

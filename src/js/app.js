@@ -605,6 +605,7 @@ function renderExtraCompanionsSection(colleague) {
 
   const cfg = appState.config;
   let pixPayload = '';
+  let pixQrSvg = '';
   if (cfg.pixKey && cfg.pixKey.trim()) {
     try {
       pixPayload = generatePixBrCode({
@@ -614,8 +615,10 @@ function renderExtraCompanionsSection(colleague) {
         txId: colleague.txId,
         amount: COMPANION_PRICE,
       }).payload;
+      pixQrSvg = renderQrSvg(pixPayload, { size: 132 });
     } catch {
       pixPayload = '';
+      pixQrSvg = '';
     }
   }
 
@@ -656,6 +659,17 @@ function renderExtraCompanionsSection(colleague) {
             )}">Copiar Pix R$ 45,00</button>`
           : '';
 
+      const qrBox =
+        !ec.paid && pixQrSvg
+          ? `<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">
+               <div style="background:#fff; padding:6px; border-radius:8px; border:1px solid #e2e8f0; line-height:0;">${pixQrSvg}</div>
+               <div style="flex:1; min-width:180px; font-size:0.85rem; color:#475569;">
+                 <strong style="display:block; color:#0f172a; margin-bottom:4px;">Pix R$ 45,00 (${escapeHtml(colleague.txId)})</strong>
+                 Escaneie o QR Code ou use o botão "Copiar Pix" abaixo e depois anexe o comprovante para confirmar a vaga.
+               </div>
+             </div>`
+          : '';
+
       const viewReceiptBtn = ec.receipt
         ? `<button type="button" class="btn btn-outline btn-sm" data-extra-view-receipt="${escapeHtml(
             ec.id
@@ -672,6 +686,7 @@ function renderExtraCompanionsSection(colleague) {
             ${statusBadge}
           </div>
           ${cancelNote}
+          ${qrBox}
           <div class="extra-companion-actions">
             ${copyPixBtn}
             ${uploadBtn}

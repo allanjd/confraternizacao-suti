@@ -540,11 +540,11 @@
     <section id="panel-awards" class="view-panel is-hidden" aria-label="SUTI Awards">
       <div class="card card-elevated awards-hero-card">
         <div class="awards-hero-copy">
-          <span class="awards-kicker">EDIÇÃO ESPECIAL · VOTO SECRETO</span>
+          <span class="awards-kicker">EDIÇÃO ESPECIAL · VOTO ANÔNIMO E SECRETO</span>
           <h2>SUTI Awards — Premiação da Equipe</h2>
           <p>
-            Vote nos colegas que mais representam cada categoria (vale destacar talentos reais e situações clássicas do dia a dia).
-            <strong>Não é permitido votar em si mesmo</strong> e os resultados ficam secretos até a organização revelar na festa!
+            Todos os colaboradores cadastrados podem votar nas categorias que quiserem (1 voto por categoria, sem registro de quem votou em quem).
+            <strong>Só podem receber votos colegas que confirmaram presença</strong> e não é permitido votar em si mesmo!
           </p>
         </div>
         <div class="awards-hero-status">
@@ -556,7 +556,7 @@
       <div id="awards-login-prompt" class="card card-elevated awards-login-card">
         <h3>Identifique-se para votar</h3>
         <p>
-          Para garantir <strong>1 voto por categoria</strong> e impedir autovoto, use o mesmo acesso por e-mail institucional da Área do Colaborador.
+          Todos os colaboradores cadastrados podem participar da votação (mesmo quem não puder ir ao evento). Use o mesmo acesso por e-mail institucional da Área do Colaborador.
         </p>
         <button type="button" class="btn btn-primary btn-lg" id="btn-awards-go-login">
           Entrar com meu e-mail institucional
@@ -565,7 +565,7 @@
 
       <!-- Área autenticada do SUTI Awards -->
       <div id="awards-main-view" class="is-hidden">
-        <div class="card card-elevated">
+        <div class="card card-elevated form-stack">
           <div class="colleague-identity-bar">
             <div class="identity-info">
               <div class="identity-avatar" id="awards-voter-avatar">SU</div>
@@ -578,57 +578,31 @@
               </div>
             </div>
             <div class="identity-actions">
-              <span class="status-badge badge-neutral" id="awards-voter-status-badge">Em preenchimento</span>
+              <span class="status-badge badge-neutral" id="awards-voter-status-badge">Votação aberta</span>
             </div>
           </div>
 
-          <!-- Formulário da cédula de votação -->
-          <form id="awards-ballot-form" class="form-stack" novalidate>
-            <div class="autosave-bar">
-              <span class="autosave-dot" aria-hidden="true"></span>
-              <span id="awards-autosave-status-text">Suas escolhas são salvas automaticamente conforme você vota.</span>
-            </div>
+          <div class="alert alert-warning awards-eligibility-notice" role="note">
+            <strong>Atenção:</strong> Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+          </div>
 
-            <div class="awards-categories-grid" id="awards-categories-grid"></div>
+          <div class="alert alert-info is-hidden" id="awards-closed-banner">
+            A votação do SUTI AWARDS foi encerrada pela organização.
+          </div>
 
-            <div class="alert alert-danger is-hidden" id="awards-vote-error" role="alert"></div>
+          <div class="awards-categories-buttons" id="awards-categories-buttons"></div>
 
-            <div class="form-footer-actions finalize-footer">
-              <div>
-                <button type="submit" class="btn btn-primary btn-lg" id="btn-finalize-awards">
-                  Finalizar Votação
-                </button>
-                <p class="finalize-warning-note">
-                  Você pode trocar seus votos à vontade até clicar em <strong>Finalizar Votação</strong>. Depois disso, a cédula é travada.
-                </p>
-              </div>
-              <span class="saved-timestamp" id="awards-last-updated"></span>
-            </div>
-          </form>
-
-          <!-- Cartão pós-finalização / votação encerrada -->
-          <div id="awards-finalized-card" class="is-hidden form-stack">
-            <div class="alert alert-success" id="awards-finalized-banner">
-              Seus votos no SUTI AWARDS foram registrados com sucesso!
-            </div>
-
-            <div id="awards-secret-card" class="alert alert-info">
-              <strong>Voto secreto ativo:</strong> a apuração está visível apenas para a organização e será revelada na confraternização!
-            </div>
-
-            <div>
-              <h3 class="awards-sub-heading">Seus votos registrados</h3>
-              <dl class="finalized-summary-grid" id="awards-my-votes-list"></dl>
-            </div>
+          <div id="awards-secret-card" class="alert alert-info">
+            <strong>Voto secreto e anônimo:</strong> cada voto confirma apenas na categoria escolhida (não fica registrado quem votou em quem) e os vencedores serão revelados na confraternização!
           </div>
         </div>
 
-        <!-- Pódio público (visível somente quando o Organizador liberar os resultados) -->
+        <!-- Pódio público (visível somente quando o Organizador liberar os resultados — SEM exibir quantidade de votos) -->
         <div id="awards-public-results-card" class="card card-elevated is-hidden" style="margin-top: 18px;">
           <div class="card-header-inline">
             <div>
               <h3>Resultado Oficial — SUTI Awards</h3>
-              <p class="card-lead" id="awards-public-results-lead">Confira os vencedores eleitos pela equipe!</p>
+              <p class="card-lead">Confira os vencedores eleitos pela equipe!</p>
             </div>
             <span class="status-badge badge-green">Resultados Liberados</span>
           </div>
@@ -1138,6 +1112,45 @@
           <button type="button" class="btn btn-outline" id="btn-copy-email-body">Copiar Texto</button>
           <button type="button" class="btn btn-ghost" id="btn-close-email-modal-footer">Fechar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Votar em Categoria do SUTI Awards -->
+  <div
+    class="modal-backdrop is-hidden"
+    id="awards-vote-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="awards-modal-title"
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-with-icon">
+          <span class="awards-cat-emoji" id="awards-modal-emoji" aria-hidden="true">🏆</span>
+          <div>
+            <h3 id="awards-modal-title">Votar na Categoria</h3>
+            <p class="awards-modal-subtitle" id="awards-modal-desc"></p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-awards-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <div class="alert alert-warning awards-modal-notice">
+          Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+        </div>
+
+        <div class="awards-candidates-list" id="awards-modal-candidates-list" role="radiogroup" aria-label="Colegas confirmados"></div>
+
+        <div class="alert alert-danger is-hidden" id="awards-modal-error" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-awards-modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-awards-vote" disabled>
+          Confirmar Voto
+        </button>
       </div>
     </div>
   </div>

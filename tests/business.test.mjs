@@ -11,15 +11,16 @@ import {
 } from '../src/js/constants.js';
 import {
   buildNotificationEmailData,
+  castAwardsCategoryVote,
   computeAwardsResults,
   computeDashboardMetrics,
   finalizeColleagueRsvp,
   findColleagueByEmail,
   getCompanionStatus,
+  getEligibleAwardsNominees,
   replaceCancelledCompanionReceipt,
   setColleagueFinalizedStatus,
   setCompanionPaymentStatus,
-  submitAwardsVotes,
   updateAwardsSettings,
   updateColleagueRsvp,
   updateColleaguesDirectory,
@@ -395,53 +396,68 @@ test('Importação JSON bloqueia estados inválidos que ultrapassem 35 vagas ocu
   assert.match(res.error, /excedendo o máximo de 35/i);
 });
 
-test('SUTI AWARDS impede autovoto, permite editar antes de finalizar, trava após finalizar e apura ranking', () => {
+test('SUTI AWARDS permite voto anônimo por categoria, aceita apenas indicados confirmados e trava voto duplicado por timestamp', () => {
   let state = createInitialState();
   const catIds = state.awards.categories.map((c) => c.id);
 
-  // Colaborador #1 tenta votar em si mesmo -> bloqueado
-  const selfVote = submitAwardsVotes(state, 1, { [catIds[0]]: 1 });
+  // Colaborador #3 confirma presença ("vou"); #2 marca "nao_vou"; #1 fica "sem_resposta"
+  state = updateColleagueRsvp(
+    state,
+    3,
+    { attendance: ATTENDANCE.YES, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+  state = updateColleagueRsvp(
+    state,
+    2,
+    { attendance: ATTENDANCE.NO, hasCompanion: false, companionName: '', receipt: null },
+    { autoSave: true }
+  ).state;
+
+  // Lista de elegíveis para #1 contém APENAS o #3 (confirmado), excluindo #1 e #2
+  const eligibleFor1 = getEligibleAwardsNominees(state, 1);
+  assert.deepEqual(
+    eligibleFor1.map((c) => c.id),
+    [3]
+  );
+
+  // Tentar votar em quem NÃO confirmou (#2) -> bloqueado
+  const unconfirmedVote = castAwardsCategoryVote(state, 1, catIds[0], 2);
+  assert.equal(unconfirmedVote.ok, false);
+  assert.match(unconfirmedVote.error, /confirmaram presença/i);
+
+  // Tentar votar em si mesmo (#3 votando em #3) -> bloqueado
+  const selfVote = castAwardsCategoryVote(state, 3, catIds[0], 3);
   assert.equal(selfVote.ok, false);
   assert.match(selfVote.error, /si mesmo/i);
 
-  // Colaborador #1 vota parcialmente e depois altera seu voto antes de finalizar
-  const draft1 = submitAwardsVotes(state, 1, { [catIds[0]]: 2 });
-  assert.equal(draft1.ok, true);
-  state = draft1.state;
+  // Colaborador #2 (que marcou "nao_vou") PODE votar normalmente em #3 (confirmado) na categoria 0
+  const v2 = castAwardsCategoryVote(state, 2, catIds[0], 3);
+  assert.equal(v2.ok, true);
+  assert.ok(v2.votedAt);
+  state = v2.state;
 
-  const draft2 = submitAwardsVotes(state, 1, { [catIds[0]]: 3 });
-  assert.equal(draft2.ok, true);
-  assert.equal(draft2.voterRecord.choices[catIds[0]], 3);
-  state = draft2.state;
+  // Colaborador #1 ("sem_resposta") também vota em #3 na categoria 0
+  const v1 = castAwardsCategoryVote(state, 1, catIds[0], 3);
+  assert.equal(v1.ok, true);
+  state = v1.state;
 
-  // Tentar finalizar sem votar em todas as categorias -> falha
-  const incompleteFinalize = submitAwardsVotes(state, 1, { [catIds[0]]: 3 }, { finalize: true });
-  assert.equal(incompleteFinalize.ok, false);
-  assert.match(incompleteFinalize.error, /todas as categorias/i);
+  // Tentar votar novamente na MESMA categoria -> bloqueado pelo timestamp
+  const dupVote = castAwardsCategoryVote(state, 1, catIds[0], 3);
+  assert.equal(dupVote.ok, false);
+  assert.match(dupVote.error, /já registrou seu voto/i);
 
-  // Preenche todas as categorias e finaliza
-  const fullChoices1 = {};
-  for (const id of catIds) fullChoices1[id] = 3;
-  const fin1 = submitAwardsVotes(state, 1, fullChoices1, { finalize: true });
-  assert.equal(fin1.ok, true);
-  assert.equal(fin1.voterRecord.finalized, true);
-  state = fin1.state;
-
-  // Tentar alterar após finalizar -> bloqueado
-  const afterFin = submitAwardsVotes(state, 1, { [catIds[0]]: 4 });
-  assert.equal(afterFin.ok, false);
-  assert.match(afterFin.error, /finalizados/i);
-
-  // Colaborador #2 também vota no #3 e finaliza -> #3 fica com 2 votos (100%)
-  const fullChoices2 = {};
-  for (const id of catIds) fullChoices2[id] = 3;
-  state = submitAwardsVotes(state, 2, fullChoices2, { finalize: true }).state;
-
+  // Votação é opcional por categoria: não precisa votar nas outras 7 para contabilizar
   const tally = computeAwardsResults(state);
-  assert.equal(tally.totalVotersFinalized, 2);
+  assert.equal(tally.totalVotersParticipated, 2);
   assert.equal(tally.categories[0].ranking[0].colleagueId, 3);
   assert.equal(tally.categories[0].ranking[0].votes, 2);
   assert.equal(tally.categories[0].ranking[0].percentage, 100);
+  assert.equal(tally.categories[1].totalVotes, 0);
+
+  // Garante que não existe nenhum campo ligando votante a indicado
+  assert.equal(state.awards.votesByVoter, undefined);
+  assert.ok(state.awards.votedCategoriesByVoter['1'][catIds[0]]);
 
   // Organizador pode revelar resultados e encerrar votação
   const upd = updateAwardsSettings(state, { votingOpen: false, resultsPublished: true });

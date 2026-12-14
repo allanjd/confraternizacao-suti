@@ -17,7 +17,8 @@ var COLLEAGUE_COUNT = 28;
 var SHEET_GUESTS = 'Convidados';
 var SHEET_CONFIG = 'Config';
 var SHEET_AWARDS_CATS = 'AwardsCategorias';
-var SHEET_AWARDS_VOTES = 'AwardsVotos';
+var SHEET_AWARDS_COUNTS = 'AwardsContagem';
+var SHEET_AWARDS_PARTICIPATION = 'AwardsParticipacao';
 var RECEIPTS_FOLDER_NAME = 'Comprovantes_Confraternizacao_SUTI_HOMOLOG';
 
 var DEFAULT_AWARDS_CATEGORIES_GS = [
@@ -34,7 +35,7 @@ var DEFAULT_AWARDS_CATEGORIES_GS = [
 function doGet() {
   return jsonResponse({
     ok: true,
-    service: 'Confraternização SUTI API v4 (SUTI Awards)',
+    service: 'Confraternização SUTI API v5 (SUTI Awards Anônimo)',
     timestamp: new Date().toISOString(),
   });
 }
@@ -57,8 +58,8 @@ function doPost(e) {
       return jsonResponse(handleVerifyOtp_(payload.email, payload.code));
     }
 
-    if (action === 'getMyAwardsVotes') {
-      return jsonResponse(handleGetMyAwardsVotes_(payload));
+    if (action === 'getMyAwardsParticipation') {
+      return jsonResponse(handleGetMyAwardsParticipation_(payload));
     }
 
     // Operações de escrita usam trava atômica para garantir integridade
@@ -80,8 +81,8 @@ function doPost(e) {
       return jsonResponse(handleWithdrawAttendance_(payload));
     }
 
-    if (action === 'submitAwardsVotes') {
-      return jsonResponse(handleSubmitAwardsVotes_(payload));
+    if (action === 'castAwardsVote') {
+      return jsonResponse(handleCastAwardsVote_(payload));
     }
 
     if (action === 'organizerAction') {
@@ -185,17 +186,24 @@ function ensureSheets_() {
     awardsCatsSheet.getRange(2, 1, DEFAULT_AWARDS_CATEGORIES_GS.length, 4).setValues(DEFAULT_AWARDS_CATEGORIES_GS);
   }
 
-  var awardsVotesSheet = ss.getSheetByName(SHEET_AWARDS_VOTES);
-  if (!awardsVotesSheet) {
-    awardsVotesSheet = ss.insertSheet(SHEET_AWARDS_VOTES);
-    awardsVotesSheet.appendRow(['VoterID', 'VoterEmail', 'Finalizado', 'FinalizadoEm', 'AtualizadoEm', 'VotosJSON']);
+  var awardsCountsSheet = ss.getSheetByName(SHEET_AWARDS_COUNTS);
+  if (!awardsCountsSheet) {
+    awardsCountsSheet = ss.insertSheet(SHEET_AWARDS_COUNTS);
+    awardsCountsSheet.appendRow(['CategoryID', 'NomineeID', 'NomineeName', 'Votos']);
+  }
+
+  var awardsPartSheet = ss.getSheetByName(SHEET_AWARDS_PARTICIPATION);
+  if (!awardsPartSheet) {
+    awardsPartSheet = ss.insertSheet(SHEET_AWARDS_PARTICIPATION);
+    awardsPartSheet.appendRow(['VoterID', 'CategoryID', 'VotadoEm']);
   }
 
   return {
     guestsSheet: guestsSheet,
     configSheet: configSheet,
     awardsCatsSheet: awardsCatsSheet,
-    awardsVotesSheet: awardsVotesSheet,
+    awardsCountsSheet: awardsCountsSheet,
+    awardsPartSheet: awardsPartSheet,
   };
 }
 
@@ -288,24 +296,29 @@ function readStateFromSpreadsheet_(options) {
     });
   }
 
-  var votesByVoter = {};
+  var countsByCategory = {};
   if (includeAllAwardsVotes || awardsResultsPublished) {
-    var voteValues = sheets.awardsVotesSheet.getDataRange().getValues();
-    for (var vr = 1; vr < voteValues.length; vr++) {
-      var vId = Number(voteValues[vr][0]);
-      if (!vId) continue;
-      var parsedChoices = {};
-      try {
-        parsedChoices = JSON.parse(String(voteValues[vr][5] || '{}')) || {};
-      } catch (_) {
-        parsedChoices = {};
-      }
-      votesByVoter[String(vId)] = {
-        finalized: voteValues[vr][2] === true || String(voteValues[vr][2]).toLowerCase() === 'true',
-        finalizedAt: voteValues[vr][3] ? String(voteValues[vr][3]) : null,
-        updatedAt: voteValues[vr][4] ? String(voteValues[vr][4]) : null,
-        choices: parsedChoices,
-      };
+    var countValues = sheets.awardsCountsSheet.getDataRange().getValues();
+    for (var cr = 1; cr < countValues.length; cr++) {
+      var cCatId = String(countValues[cr][0] || '').trim();
+      var cNomId = Number(countValues[cr][1]);
+      var cQty = Math.floor(Number(countValues[cr][3]) || 0);
+      if (!cCatId || !cNomId || cQty <= 0) continue;
+      if (!countsByCategory[cCatId]) countsByCategory[cCatId] = {};
+      countsByCategory[cCatId][String(cNomId)] = cQty;
+    }
+  }
+
+  var votedCategoriesByVoter = {};
+  if (includeAllAwardsVotes) {
+    var partValues = sheets.awardsPartSheet.getDataRange().getValues();
+    for (var pr = 1; pr < partValues.length; pr++) {
+      var pVoterId = Number(partValues[pr][0]);
+      var pCatId = String(partValues[pr][1] || '').trim();
+      var pTs = partValues[pr][2] ? String(partValues[pr][2]) : '';
+      if (!pVoterId || !pCatId || !pTs) continue;
+      if (!votedCategoriesByVoter[String(pVoterId)]) votedCategoriesByVoter[String(pVoterId)] = {};
+      votedCategoriesByVoter[String(pVoterId)][pCatId] = pTs;
     }
   }
 
@@ -318,7 +331,8 @@ function readStateFromSpreadsheet_(options) {
       votingOpen: awardsVotingOpen,
       resultsPublished: awardsResultsPublished,
       categories: categories,
-      votesByVoter: votesByVoter,
+      countsByCategory: countsByCategory,
+      votedCategoriesByVoter: votedCategoriesByVoter,
     },
   };
 }
@@ -926,7 +940,7 @@ function upsertConfigKey_(key, value) {
   sheets.configSheet.appendRow([key, String(value)]);
 }
 
-function handleGetMyAwardsVotes_(payload) {
+function handleGetMyAwardsParticipation_(payload) {
   var state = readStateFromSpreadsheet_({ includeAllAwardsVotes: true });
   var email = String(payload.email || '').trim().toLowerCase();
 
@@ -943,17 +957,11 @@ function handleGetMyAwardsVotes_(payload) {
   }
   if (!voter) return { ok: false, error: 'Colaborador não encontrado.' };
 
-  var rec = state.awards.votesByVoter[String(voter.id)] || {
-    finalized: false,
-    finalizedAt: null,
-    updatedAt: null,
-    choices: {},
-  };
-
-  return { ok: true, voterRecord: rec };
+  var participation = state.awards.votedCategoriesByVoter[String(voter.id)] || {};
+  return { ok: true, participation: participation };
 }
 
-function handleSubmitAwardsVotes_(payload) {
+function handleCastAwardsVote_(payload) {
   var state = readStateFromSpreadsheet_({ includeAllAwardsVotes: true });
   var email = String(payload.email || '').trim().toLowerCase();
 
@@ -974,79 +982,75 @@ function handleSubmitAwardsVotes_(payload) {
     return { ok: false, error: 'A votação do SUTI AWARDS está encerrada pela organização.' };
   }
 
-  var existing = state.awards.votesByVoter[String(voter.id)];
-  if (existing && existing.finalized) {
-    return { ok: false, error: 'Seus votos no SUTI AWARDS já foram finalizados e não podem mais ser alterados.' };
-  }
-
-  var validCats = {};
+  var categoryId = String(payload.categoryId || '').trim();
+  var category = null;
   for (var c = 0; c < state.awards.categories.length; c++) {
-    validCats[state.awards.categories[c].id] = true;
-  }
-  var validColleagues = {};
-  for (var j = 0; j < state.colleagues.length; j++) {
-    validColleagues[state.colleagues[j].id] = true;
-  }
-
-  var rawChoices = payload.choices || {};
-  var nextChoices = {};
-  for (var catId in rawChoices) {
-    if (!Object.prototype.hasOwnProperty.call(rawChoices, catId)) continue;
-    if (!validCats[catId]) continue;
-    var nomId = Number(rawChoices[catId]);
-    if (!nomId || !validColleagues[nomId]) continue;
-    if (nomId === voter.id) {
-      return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega da equipe.' };
-    }
-    nextChoices[catId] = nomId;
-  }
-
-  var finalize = Boolean(payload.finalize);
-  if (finalize) {
-    for (var k = 0; k < state.awards.categories.length; k++) {
-      var reqCat = state.awards.categories[k];
-      if (!nextChoices[reqCat.id]) {
-        return { ok: false, error: 'Vote em todas as categorias antes de finalizar (falta: ' + reqCat.title + ').' };
-      }
-    }
-  }
-
-  var now = new Date().toISOString();
-  var voterRecord = {
-    finalized: finalize,
-    finalizedAt: finalize ? now : null,
-    updatedAt: now,
-    choices: nextChoices,
-  };
-
-  var sheets = ensureSheets_();
-  var voteValues = sheets.awardsVotesSheet.getDataRange().getValues();
-  var targetRow = -1;
-  for (var vr = 1; vr < voteValues.length; vr++) {
-    if (Number(voteValues[vr][0]) === voter.id) {
-      targetRow = vr + 1;
+    if (state.awards.categories[c].id === categoryId) {
+      category = state.awards.categories[c];
       break;
     }
   }
+  if (!category) return { ok: false, error: 'Categoria não encontrada.' };
 
-  var rowData = [
-    voter.id,
-    voter.email,
-    finalize,
-    finalize ? now : '',
-    now,
-    JSON.stringify(nextChoices),
-  ];
-
-  if (targetRow > 0) {
-    sheets.awardsVotesSheet.getRange(targetRow, 1, 1, 6).setValues([rowData]);
-  } else {
-    sheets.awardsVotesSheet.appendRow(rowData);
+  var existingParticipation = state.awards.votedCategoriesByVoter[String(voter.id)] || {};
+  if (existingParticipation[categoryId]) {
+    return {
+      ok: false,
+      error: 'Você já registrou seu voto em "' + category.title + '". Não é permitido votar mais de uma vez na mesma categoria.',
+    };
   }
+
+  var nomId = Number(payload.nomineeId);
+  var nominee = null;
+  for (var j = 0; j < state.colleagues.length; j++) {
+    if (state.colleagues[j].id === nomId) {
+      nominee = state.colleagues[j];
+      break;
+    }
+  }
+  if (!nominee) return { ok: false, error: 'Indicado não encontrado na lista oficial.' };
+  if (nominee.id === voter.id) {
+    return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega confirmado.' };
+  }
+  if (nominee.attendance !== 'vou') {
+    return { ok: false, error: 'Só podem receber votos colegas que confirmaram presença na confraternização.' };
+  }
+
+  var now = new Date().toISOString();
+  var sheets = ensureSheets_();
+
+  // 1) Atualiza apenas o contador agregado da categoria + indicado (anônimo)
+  var countValues = sheets.awardsCountsSheet.getDataRange().getValues();
+  var targetCountRow = -1;
+  var currentCount = 0;
+  for (var cr = 1; cr < countValues.length; cr++) {
+    if (String(countValues[cr][0]).trim() === categoryId && Number(countValues[cr][1]) === nominee.id) {
+      targetCountRow = cr + 1;
+      currentCount = Math.floor(Number(countValues[cr][3]) || 0);
+      break;
+    }
+  }
+  if (targetCountRow > 0) {
+    sheets.awardsCountsSheet.getRange(targetCountRow, 3, 1, 2).setValues([[nominee.name, currentCount + 1]]);
+  } else {
+    sheets.awardsCountsSheet.appendRow([categoryId, nominee.id, nominee.name, 1]);
+  }
+
+  // 2) Registra apenas (VoterID, CategoryID, Timestamp) — SEM gravar em quem votou
+  sheets.awardsPartSheet.appendRow([voter.id, categoryId, now]);
+
+  var updatedParticipation = {};
+  for (var k in existingParticipation) {
+    if (Object.prototype.hasOwnProperty.call(existingParticipation, k)) {
+      updatedParticipation[k] = existingParticipation[k];
+    }
+  }
+  updatedParticipation[categoryId] = now;
 
   return {
     ok: true,
-    voterRecord: voterRecord,
+    votedAt: now,
+    participation: updatedParticipation,
     state: readStateFromSpreadsheet_(),
   };
 }

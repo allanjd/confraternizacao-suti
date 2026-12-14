@@ -143,7 +143,8 @@ export function createInitialAwardsState() {
     votingOpen: true,
     resultsPublished: false,
     categories: DEFAULT_AWARDS_CATEGORIES.map((c) => ({ ...c })),
-    votesByVoter: {},
+    countsByCategory: {}, // { [categoryId]: { [nomineeId]: number } }
+    votedCategoriesByVoter: {}, // { [voterId]: { [categoryId]: isoTimestamp } }
   };
 }
 

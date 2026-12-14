@@ -891,49 +891,74 @@ export function normalizeAwardsState(rawAwards, colleagues = []) {
   }
 
   const validCatIds = new Set(categories.map((c) => c.id));
-  const rawVotes = rawAwards.votesByVoter && typeof rawAwards.votesByVoter === 'object' ? rawAwards.votesByVoter : {};
-  const votesByVoter = {};
 
-  for (const [voterKey, record] of Object.entries(rawVotes)) {
-    const voterId = Number(voterKey);
-    if (!Number.isInteger(voterId) || (validColleagueIds.size > 0 && !validColleagueIds.has(voterId))) {
-      continue;
+  const rawCounts =
+    rawAwards.countsByCategory && typeof rawAwards.countsByCategory === 'object' ? rawAwards.countsByCategory : {};
+  const countsByCategory = {};
+  for (const [catId, nomineeMap] of Object.entries(rawCounts)) {
+    if (!validCatIds.has(catId) || !nomineeMap || typeof nomineeMap !== 'object') continue;
+    const cleanMap = {};
+    for (const [rawNomId, rawQty] of Object.entries(nomineeMap)) {
+      const nomId = Number(rawNomId);
+      const qty = Math.floor(Number(rawQty) || 0);
+      if (!Number.isInteger(nomId) || qty <= 0) continue;
+      if (validColleagueIds.size > 0 && !validColleagueIds.has(nomId)) continue;
+      cleanMap[String(nomId)] = qty;
     }
-    if (!record || typeof record !== 'object') continue;
-    const rawChoices = record.choices && typeof record.choices === 'object' ? record.choices : {};
-    const choices = {};
-    for (const [catId, rawNomineeId] of Object.entries(rawChoices)) {
-      if (!validCatIds.has(catId)) continue;
-      const nomineeId = Number(rawNomineeId);
-      if (!Number.isInteger(nomineeId) || nomineeId === voterId) continue;
-      if (validColleagueIds.size > 0 && !validColleagueIds.has(nomineeId)) continue;
-      choices[catId] = nomineeId;
+    if (Object.keys(cleanMap).length > 0) {
+      countsByCategory[catId] = cleanMap;
     }
-    votesByVoter[String(voterId)] = {
-      finalized: Boolean(record.finalized),
-      finalizedAt: record.finalized ? record.finalizedAt || null : null,
-      updatedAt: record.updatedAt || null,
-      choices,
-    };
+  }
+
+  const rawParticipation =
+    rawAwards.votedCategoriesByVoter && typeof rawAwards.votedCategoriesByVoter === 'object'
+      ? rawAwards.votedCategoriesByVoter
+      : {};
+  const votedCategoriesByVoter = {};
+  for (const [rawVoterId, catTimestamps] of Object.entries(rawParticipation)) {
+    const voterId = Number(rawVoterId);
+    if (!Number.isInteger(voterId) || (validColleagueIds.size > 0 && !validColleagueIds.has(voterId))) continue;
+    if (!catTimestamps || typeof catTimestamps !== 'object') continue;
+    const cleanCats = {};
+    for (const [catId, ts] of Object.entries(catTimestamps)) {
+      if (!validCatIds.has(catId) || !ts) continue;
+      cleanCats[catId] = String(ts);
+    }
+    if (Object.keys(cleanCats).length > 0) {
+      votedCategoriesByVoter[String(voterId)] = cleanCats;
+    }
   }
 
   return {
     votingOpen: rawAwards.votingOpen !== undefined ? Boolean(rawAwards.votingOpen) : true,
     resultsPublished: Boolean(rawAwards.resultsPublished),
     categories,
-    votesByVoter,
+    countsByCategory,
+    votedCategoriesByVoter,
   };
 }
 
 /**
- * Registra ou finaliza os votos de um colaborador no SUTI AWARDS.
- * Regras:
- * - Apenas colaboradores da lista oficial podem votar.
- * - Proibido votar em si mesmo (sem autovoto).
- * - Pode alterar votos livremente enquanto não finalizar (e votação aberta).
- * - Ao finalizar, exige voto em todas as categorias ativas e trava alterações futuras.
+ * Retorna a lista de colegas elegíveis para receber voto de um votante:
+ * - Apenas quem confirmou presença ("vou").
+ * - Exclui o próprio votante (sem autovoto).
  */
-export function submitAwardsVotes(state, voterId, incomingChoices, { finalize = false } = {}) {
+export function getEligibleAwardsNominees(state, voterId) {
+  return state.colleagues
+    .filter((c) => c.attendance === ATTENDANCE.YES && c.id !== voterId)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/**
+ * Registra o voto anônimo de um colaborador em UMA categoria específica.
+ * Regras:
+ * - Todos os 28 colaboradores cadastrados podem votar (independente de ir ou não).
+ * - Só podem receber votos colegas que confirmaram presença ("vou"), excluindo autovoto.
+ * - Não grava quem votou em quem: incrementa apenas a contagem da categoria/indicado e
+ *   registra o timestamp de participação do votante naquela categoria para impedir voto duplicado.
+ */
+export function castAwardsCategoryVote(state, voterId, categoryId, nomineeId) {
   const voter = state.colleagues.find((c) => c.id === voterId);
   if (!voter) {
     return { ok: false, error: 'Colaborador não encontrado na lista oficial.' };
@@ -944,103 +969,99 @@ export function submitAwardsVotes(state, voterId, incomingChoices, { finalize = 
     return { ok: false, error: 'A votação do SUTI AWARDS está encerrada pela organização.' };
   }
 
-  const voterKey = String(voterId);
-  const existing = awards.votesByVoter[voterKey] || {
-    finalized: false,
-    finalizedAt: null,
-    updatedAt: null,
-    choices: {},
-  };
+  const category = awards.categories.find((c) => c.id === categoryId);
+  if (!category) {
+    return { ok: false, error: 'Categoria não encontrada.' };
+  }
 
-  if (existing.finalized) {
+  const voterKey = String(voterId);
+  const existingParticipation = awards.votedCategoriesByVoter[voterKey] || {};
+  if (existingParticipation[categoryId]) {
     return {
       ok: false,
-      error: 'Seus votos no SUTI AWARDS já foram finalizados e não podem mais ser alterados.',
+      error: `Você já registrou seu voto em "${category.title}". Não é permitido votar mais de uma vez na mesma categoria.`,
     };
   }
 
-  const validCatIds = new Set(awards.categories.map((c) => c.id));
-  const validColleagueIds = new Set(state.colleagues.map((c) => c.id));
-  const nextChoices = {};
-
-  if (incomingChoices && typeof incomingChoices === 'object') {
-    for (const [catId, rawNomineeId] of Object.entries(incomingChoices)) {
-      if (!validCatIds.has(catId)) continue;
-      if (rawNomineeId === null || rawNomineeId === '' || rawNomineeId === undefined) continue;
-      const nomineeId = Number(rawNomineeId);
-      if (!validColleagueIds.has(nomineeId)) {
-        return { ok: false, error: 'Indicado selecionado não pertence à lista oficial dos 28 colaboradores.' };
-      }
-      if (nomineeId === voterId) {
-        return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega da equipe.' };
-      }
-      nextChoices[catId] = nomineeId;
-    }
+  const targetId = Number(nomineeId);
+  const nominee = state.colleagues.find((c) => c.id === targetId);
+  if (!nominee) {
+    return { ok: false, error: 'Indicado selecionado não pertence à lista oficial dos 28 colaboradores.' };
   }
-
-  if (finalize) {
-    if (awards.categories.length === 0) {
-      return { ok: false, error: 'Nenhuma categoria cadastrada para votação.' };
-    }
-    const missing = awards.categories.filter((cat) => !nextChoices[cat.id]);
-    if (missing.length > 0) {
-      return {
-        ok: false,
-        error: `Vote em todas as categorias antes de finalizar (falta: ${missing[0].title}).`,
-      };
-    }
+  if (nominee.id === voterId) {
+    return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega confirmado.' };
+  }
+  if (nominee.attendance !== ATTENDANCE.YES) {
+    return {
+      ok: false,
+      error: 'Só podem receber votos colegas que confirmaram presença na confraternização.',
+    };
   }
 
   const now = new Date().toISOString();
-  const nextRecord = {
-    finalized: Boolean(finalize),
-    finalizedAt: finalize ? now : null,
-    updatedAt: now,
-    choices: nextChoices,
+  const prevCatCounts = awards.countsByCategory[categoryId] || {};
+  const nomineeKey = String(targetId);
+
+  const nextCountsByCategory = {
+    ...awards.countsByCategory,
+    [categoryId]: {
+      ...prevCatCounts,
+      [nomineeKey]: (prevCatCounts[nomineeKey] || 0) + 1,
+    },
+  };
+
+  const nextVotedByVoter = {
+    ...awards.votedCategoriesByVoter,
+    [voterKey]: {
+      ...existingParticipation,
+      [categoryId]: now,
+    },
   };
 
   return {
     ok: true,
-    voterRecord: nextRecord,
+    votedAt: now,
+    voterParticipation: nextVotedByVoter[voterKey],
     state: {
       ...state,
       updatedAt: now,
       awards: {
         ...awards,
-        votesByVoter: {
-          ...awards.votesByVoter,
-          [voterKey]: nextRecord,
-        },
+        countsByCategory: nextCountsByCategory,
+        votedCategoriesByVoter: nextVotedByVoter,
       },
     },
   };
 }
 
 /**
- * Calcula a apuração completa do SUTI AWARDS por categoria (apenas votos finalizados).
+ * Calcula a apuração completa do SUTI AWARDS por categoria (apenas contagens anônimas).
  */
 export function computeAwardsResults(state) {
   const awards = normalizeAwardsState(state.awards, state.colleagues);
   const colleagueById = new Map(state.colleagues.map((c) => [c.id, c]));
-  const records = Object.values(awards.votesByVoter);
-  const finalizedRecords = records.filter((r) => r.finalized);
+
+  const participantKeys = Object.keys(awards.votedCategoriesByVoter).filter(
+    (k) => Object.keys(awards.votedCategoriesByVoter[k] || {}).length > 0
+  );
 
   const categoriesResults = awards.categories.map((cat) => {
-    const counts = new Map();
+    const catCounts = awards.countsByCategory[cat.id] || {};
     let totalVotes = 0;
 
-    for (const rec of finalizedRecords) {
-      const nomineeId = rec.choices?.[cat.id];
-      if (!nomineeId || !colleagueById.has(nomineeId)) continue;
-      counts.set(nomineeId, (counts.get(nomineeId) || 0) + 1);
-      totalVotes += 1;
+    for (const [nomKey, qty] of Object.entries(catCounts)) {
+      if (!colleagueById.has(Number(nomKey))) continue;
+      totalVotes += Number(qty) || 0;
     }
 
-    const ranking = Array.from(counts.entries())
-      .map(([nomineeId, votes]) => {
-        const person = colleagueById.get(nomineeId);
+    const ranking = Object.entries(catCounts)
+      .filter(([nomKey, qty]) => colleagueById.has(Number(nomKey)) && Number(qty) > 0)
+      .map(([nomKey, qty]) => {
+        const nomId = Number(nomKey);
+        const person = colleagueById.get(nomId);
+        const votes = Number(qty);
         return {
-          colleagueId: nomineeId,
+          colleagueId: nomId,
           name: person.name,
           txId: person.txId,
           votes,
@@ -1059,8 +1080,7 @@ export function computeAwardsResults(state) {
   return {
     votingOpen: awards.votingOpen,
     resultsPublished: awards.resultsPublished,
-    totalVotersFinalized: finalizedRecords.length,
-    totalVotersInProgress: records.length - finalizedRecords.length,
+    totalVotersParticipated: participantKeys.length,
     categories: categoriesResults,
   };
 }

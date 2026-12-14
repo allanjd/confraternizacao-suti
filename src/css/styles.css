@@ -2268,3 +2268,132 @@ body.modal-open {
     justify-self: end;
   }
 }
+
+.awards-categories-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.awards-cat-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-color);
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease, background 0.16s ease;
+}
+
+.awards-cat-btn:hover:not(:disabled) {
+  border-color: var(--blue-600);
+  background: #f8fbff;
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.awards-cat-btn.is-voted {
+  border-color: var(--green-200);
+  background: #f3fbf6;
+  cursor: default;
+}
+
+.awards-cat-btn:disabled {
+  opacity: 0.88;
+}
+
+.awards-cat-btn-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.awards-cat-btn-action {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.awards-modal-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.awards-modal-notice,
+.awards-eligibility-notice {
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.awards-candidates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.awards-candidate-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.awards-candidate-option:hover {
+  border-color: var(--blue-500);
+  background: var(--bg-blue-tint);
+}
+
+.awards-candidate-option.is-selected {
+  border-color: var(--blue-700);
+  background: var(--blue-50);
+  color: var(--blue-900);
+}
+
+.awards-candidate-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--border-color);
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.awards-candidate-option.is-selected .awards-candidate-check {
+  border-color: var(--blue-700);
+  background: var(--blue-700);
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .awards-cat-btn {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .awards-cat-btn-action {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

@@ -2288,6 +2288,135 @@ body.modal-open {
   }
 }
 
+.awards-categories-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.awards-cat-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-color);
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease, background 0.16s ease;
+}
+
+.awards-cat-btn:hover:not(:disabled) {
+  border-color: var(--blue-600);
+  background: #f8fbff;
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.awards-cat-btn.is-voted {
+  border-color: var(--green-200);
+  background: #f3fbf6;
+  cursor: default;
+}
+
+.awards-cat-btn:disabled {
+  opacity: 0.88;
+}
+
+.awards-cat-btn-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.awards-cat-btn-action {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.awards-modal-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.awards-modal-notice,
+.awards-eligibility-notice {
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.awards-candidates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.awards-candidate-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-color);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.awards-candidate-option:hover {
+  border-color: var(--blue-500);
+  background: var(--bg-blue-tint);
+}
+
+.awards-candidate-option.is-selected {
+  border-color: var(--blue-700);
+  background: var(--blue-50);
+  color: var(--blue-900);
+}
+
+.awards-candidate-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--border-color);
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+
+.awards-candidate-option.is-selected .awards-candidate-check {
+  border-color: var(--blue-700);
+  background: var(--blue-700);
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .awards-cat-btn {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .awards-cat-btn-action {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -2812,11 +2941,11 @@ body.modal-open {
     <section id="panel-awards" class="view-panel is-hidden" aria-label="SUTI Awards">
       <div class="card card-elevated awards-hero-card">
         <div class="awards-hero-copy">
-          <span class="awards-kicker">EDIÇÃO ESPECIAL · VOTO SECRETO</span>
+          <span class="awards-kicker">EDIÇÃO ESPECIAL · VOTO ANÔNIMO E SECRETO</span>
           <h2>SUTI Awards — Premiação da Equipe</h2>
           <p>
-            Vote nos colegas que mais representam cada categoria (vale destacar talentos reais e situações clássicas do dia a dia).
-            <strong>Não é permitido votar em si mesmo</strong> e os resultados ficam secretos até a organização revelar na festa!
+            Todos os colaboradores cadastrados podem votar nas categorias que quiserem (1 voto por categoria, sem registro de quem votou em quem).
+            <strong>Só podem receber votos colegas que confirmaram presença</strong> e não é permitido votar em si mesmo!
           </p>
         </div>
         <div class="awards-hero-status">
@@ -2828,7 +2957,7 @@ body.modal-open {
       <div id="awards-login-prompt" class="card card-elevated awards-login-card">
         <h3>Identifique-se para votar</h3>
         <p>
-          Para garantir <strong>1 voto por categoria</strong> e impedir autovoto, use o mesmo acesso por e-mail institucional da Área do Colaborador.
+          Todos os colaboradores cadastrados podem participar da votação (mesmo quem não puder ir ao evento). Use o mesmo acesso por e-mail institucional da Área do Colaborador.
         </p>
         <button type="button" class="btn btn-primary btn-lg" id="btn-awards-go-login">
           Entrar com meu e-mail institucional
@@ -2837,7 +2966,7 @@ body.modal-open {
 
       <!-- Área autenticada do SUTI Awards -->
       <div id="awards-main-view" class="is-hidden">
-        <div class="card card-elevated">
+        <div class="card card-elevated form-stack">
           <div class="colleague-identity-bar">
             <div class="identity-info">
               <div class="identity-avatar" id="awards-voter-avatar">SU</div>
@@ -2850,57 +2979,31 @@ body.modal-open {
               </div>
             </div>
             <div class="identity-actions">
-              <span class="status-badge badge-neutral" id="awards-voter-status-badge">Em preenchimento</span>
+              <span class="status-badge badge-neutral" id="awards-voter-status-badge">Votação aberta</span>
             </div>
           </div>
 
-          <!-- Formulário da cédula de votação -->
-          <form id="awards-ballot-form" class="form-stack" novalidate>
-            <div class="autosave-bar">
-              <span class="autosave-dot" aria-hidden="true"></span>
-              <span id="awards-autosave-status-text">Suas escolhas são salvas automaticamente conforme você vota.</span>
-            </div>
+          <div class="alert alert-warning awards-eligibility-notice" role="note">
+            <strong>Atenção:</strong> Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+          </div>
 
-            <div class="awards-categories-grid" id="awards-categories-grid"></div>
+          <div class="alert alert-info is-hidden" id="awards-closed-banner">
+            A votação do SUTI AWARDS foi encerrada pela organização.
+          </div>
 
-            <div class="alert alert-danger is-hidden" id="awards-vote-error" role="alert"></div>
+          <div class="awards-categories-buttons" id="awards-categories-buttons"></div>
 
-            <div class="form-footer-actions finalize-footer">
-              <div>
-                <button type="submit" class="btn btn-primary btn-lg" id="btn-finalize-awards">
-                  Finalizar Votação
-                </button>
-                <p class="finalize-warning-note">
-                  Você pode trocar seus votos à vontade até clicar em <strong>Finalizar Votação</strong>. Depois disso, a cédula é travada.
-                </p>
-              </div>
-              <span class="saved-timestamp" id="awards-last-updated"></span>
-            </div>
-          </form>
-
-          <!-- Cartão pós-finalização / votação encerrada -->
-          <div id="awards-finalized-card" class="is-hidden form-stack">
-            <div class="alert alert-success" id="awards-finalized-banner">
-              Seus votos no SUTI AWARDS foram registrados com sucesso!
-            </div>
-
-            <div id="awards-secret-card" class="alert alert-info">
-              <strong>Voto secreto ativo:</strong> a apuração está visível apenas para a organização e será revelada na confraternização!
-            </div>
-
-            <div>
-              <h3 class="awards-sub-heading">Seus votos registrados</h3>
-              <dl class="finalized-summary-grid" id="awards-my-votes-list"></dl>
-            </div>
+          <div id="awards-secret-card" class="alert alert-info">
+            <strong>Voto secreto e anônimo:</strong> cada voto confirma apenas na categoria escolhida (não fica registrado quem votou em quem) e os vencedores serão revelados na confraternização!
           </div>
         </div>
 
-        <!-- Pódio público (visível somente quando o Organizador liberar os resultados) -->
+        <!-- Pódio público (visível somente quando o Organizador liberar os resultados — SEM exibir quantidade de votos) -->
         <div id="awards-public-results-card" class="card card-elevated is-hidden" style="margin-top: 18px;">
           <div class="card-header-inline">
             <div>
               <h3>Resultado Oficial — SUTI Awards</h3>
-              <p class="card-lead" id="awards-public-results-lead">Confira os vencedores eleitos pela equipe!</p>
+              <p class="card-lead">Confira os vencedores eleitos pela equipe!</p>
             </div>
             <span class="status-badge badge-green">Resultados Liberados</span>
           </div>
@@ -3414,6 +3517,45 @@ body.modal-open {
     </div>
   </div>
 
+  <!-- Modal: Votar em Categoria do SUTI Awards -->
+  <div
+    class="modal-backdrop is-hidden"
+    id="awards-vote-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="awards-modal-title"
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-with-icon">
+          <span class="awards-cat-emoji" id="awards-modal-emoji" aria-hidden="true">🏆</span>
+          <div>
+            <h3 id="awards-modal-title">Votar na Categoria</h3>
+            <p class="awards-modal-subtitle" id="awards-modal-desc"></p>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-awards-modal" aria-label="Fechar modal">&times;</button>
+      </div>
+
+      <div class="modal-body form-stack">
+        <div class="alert alert-warning awards-modal-notice">
+          Só podem receber votos colegas que confirmaram presença. Quer votar em alguém que ainda não confirmou? Peça para a pessoa IR e pedir para a organização confirmar sua presença para ele aparecer na lista!
+        </div>
+
+        <div class="awards-candidates-list" id="awards-modal-candidates-list" role="radiogroup" aria-label="Colegas confirmados"></div>
+
+        <div class="alert alert-danger is-hidden" id="awards-modal-error" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-cancel-awards-modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-awards-vote" disabled>
+          Confirmar Voto
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Confirmação e Carregamento de Finalização -->
   <div
     class="modal-backdrop is-hidden"
@@ -3621,7 +3763,8 @@ function createInitialAwardsState() {
     votingOpen: true,
     resultsPublished: false,
     categories: DEFAULT_AWARDS_CATEGORIES.map((c) => ({ ...c })),
-    votesByVoter: {},
+    countsByCategory: {}, // { [categoryId]: { [nomineeId]: number } }
+    votedCategoriesByVoter: {}, // { [voterId]: { [categoryId]: isoTimestamp } }
   };
 }
 
@@ -4765,49 +4908,74 @@ function normalizeAwardsState(rawAwards, colleagues = []) {
   }
 
   const validCatIds = new Set(categories.map((c) => c.id));
-  const rawVotes = rawAwards.votesByVoter && typeof rawAwards.votesByVoter === 'object' ? rawAwards.votesByVoter : {};
-  const votesByVoter = {};
 
-  for (const [voterKey, record] of Object.entries(rawVotes)) {
-    const voterId = Number(voterKey);
-    if (!Number.isInteger(voterId) || (validColleagueIds.size > 0 && !validColleagueIds.has(voterId))) {
-      continue;
+  const rawCounts =
+    rawAwards.countsByCategory && typeof rawAwards.countsByCategory === 'object' ? rawAwards.countsByCategory : {};
+  const countsByCategory = {};
+  for (const [catId, nomineeMap] of Object.entries(rawCounts)) {
+    if (!validCatIds.has(catId) || !nomineeMap || typeof nomineeMap !== 'object') continue;
+    const cleanMap = {};
+    for (const [rawNomId, rawQty] of Object.entries(nomineeMap)) {
+      const nomId = Number(rawNomId);
+      const qty = Math.floor(Number(rawQty) || 0);
+      if (!Number.isInteger(nomId) || qty <= 0) continue;
+      if (validColleagueIds.size > 0 && !validColleagueIds.has(nomId)) continue;
+      cleanMap[String(nomId)] = qty;
     }
-    if (!record || typeof record !== 'object') continue;
-    const rawChoices = record.choices && typeof record.choices === 'object' ? record.choices : {};
-    const choices = {};
-    for (const [catId, rawNomineeId] of Object.entries(rawChoices)) {
-      if (!validCatIds.has(catId)) continue;
-      const nomineeId = Number(rawNomineeId);
-      if (!Number.isInteger(nomineeId) || nomineeId === voterId) continue;
-      if (validColleagueIds.size > 0 && !validColleagueIds.has(nomineeId)) continue;
-      choices[catId] = nomineeId;
+    if (Object.keys(cleanMap).length > 0) {
+      countsByCategory[catId] = cleanMap;
     }
-    votesByVoter[String(voterId)] = {
-      finalized: Boolean(record.finalized),
-      finalizedAt: record.finalized ? record.finalizedAt || null : null,
-      updatedAt: record.updatedAt || null,
-      choices,
-    };
+  }
+
+  const rawParticipation =
+    rawAwards.votedCategoriesByVoter && typeof rawAwards.votedCategoriesByVoter === 'object'
+      ? rawAwards.votedCategoriesByVoter
+      : {};
+  const votedCategoriesByVoter = {};
+  for (const [rawVoterId, catTimestamps] of Object.entries(rawParticipation)) {
+    const voterId = Number(rawVoterId);
+    if (!Number.isInteger(voterId) || (validColleagueIds.size > 0 && !validColleagueIds.has(voterId))) continue;
+    if (!catTimestamps || typeof catTimestamps !== 'object') continue;
+    const cleanCats = {};
+    for (const [catId, ts] of Object.entries(catTimestamps)) {
+      if (!validCatIds.has(catId) || !ts) continue;
+      cleanCats[catId] = String(ts);
+    }
+    if (Object.keys(cleanCats).length > 0) {
+      votedCategoriesByVoter[String(voterId)] = cleanCats;
+    }
   }
 
   return {
     votingOpen: rawAwards.votingOpen !== undefined ? Boolean(rawAwards.votingOpen) : true,
     resultsPublished: Boolean(rawAwards.resultsPublished),
     categories,
-    votesByVoter,
+    countsByCategory,
+    votedCategoriesByVoter,
   };
 }
 
 /**
- * Registra ou finaliza os votos de um colaborador no SUTI AWARDS.
- * Regras:
- * - Apenas colaboradores da lista oficial podem votar.
- * - Proibido votar em si mesmo (sem autovoto).
- * - Pode alterar votos livremente enquanto não finalizar (e votação aberta).
- * - Ao finalizar, exige voto em todas as categorias ativas e trava alterações futuras.
+ * Retorna a lista de colegas elegíveis para receber voto de um votante:
+ * - Apenas quem confirmou presença ("vou").
+ * - Exclui o próprio votante (sem autovoto).
  */
-function submitAwardsVotes(state, voterId, incomingChoices, { finalize = false } = {}) {
+function getEligibleAwardsNominees(state, voterId) {
+  return state.colleagues
+    .filter((c) => c.attendance === ATTENDANCE.YES && c.id !== voterId)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/**
+ * Registra o voto anônimo de um colaborador em UMA categoria específica.
+ * Regras:
+ * - Todos os 28 colaboradores cadastrados podem votar (independente de ir ou não).
+ * - Só podem receber votos colegas que confirmaram presença ("vou"), excluindo autovoto.
+ * - Não grava quem votou em quem: incrementa apenas a contagem da categoria/indicado e
+ *   registra o timestamp de participação do votante naquela categoria para impedir voto duplicado.
+ */
+function castAwardsCategoryVote(state, voterId, categoryId, nomineeId) {
   const voter = state.colleagues.find((c) => c.id === voterId);
   if (!voter) {
     return { ok: false, error: 'Colaborador não encontrado na lista oficial.' };
@@ -4818,103 +4986,99 @@ function submitAwardsVotes(state, voterId, incomingChoices, { finalize = false }
     return { ok: false, error: 'A votação do SUTI AWARDS está encerrada pela organização.' };
   }
 
-  const voterKey = String(voterId);
-  const existing = awards.votesByVoter[voterKey] || {
-    finalized: false,
-    finalizedAt: null,
-    updatedAt: null,
-    choices: {},
-  };
+  const category = awards.categories.find((c) => c.id === categoryId);
+  if (!category) {
+    return { ok: false, error: 'Categoria não encontrada.' };
+  }
 
-  if (existing.finalized) {
+  const voterKey = String(voterId);
+  const existingParticipation = awards.votedCategoriesByVoter[voterKey] || {};
+  if (existingParticipation[categoryId]) {
     return {
       ok: false,
-      error: 'Seus votos no SUTI AWARDS já foram finalizados e não podem mais ser alterados.',
+      error: `Você já registrou seu voto em "${category.title}". Não é permitido votar mais de uma vez na mesma categoria.`,
     };
   }
 
-  const validCatIds = new Set(awards.categories.map((c) => c.id));
-  const validColleagueIds = new Set(state.colleagues.map((c) => c.id));
-  const nextChoices = {};
-
-  if (incomingChoices && typeof incomingChoices === 'object') {
-    for (const [catId, rawNomineeId] of Object.entries(incomingChoices)) {
-      if (!validCatIds.has(catId)) continue;
-      if (rawNomineeId === null || rawNomineeId === '' || rawNomineeId === undefined) continue;
-      const nomineeId = Number(rawNomineeId);
-      if (!validColleagueIds.has(nomineeId)) {
-        return { ok: false, error: 'Indicado selecionado não pertence à lista oficial dos 28 colaboradores.' };
-      }
-      if (nomineeId === voterId) {
-        return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega da equipe.' };
-      }
-      nextChoices[catId] = nomineeId;
-    }
+  const targetId = Number(nomineeId);
+  const nominee = state.colleagues.find((c) => c.id === targetId);
+  if (!nominee) {
+    return { ok: false, error: 'Indicado selecionado não pertence à lista oficial dos 28 colaboradores.' };
   }
-
-  if (finalize) {
-    if (awards.categories.length === 0) {
-      return { ok: false, error: 'Nenhuma categoria cadastrada para votação.' };
-    }
-    const missing = awards.categories.filter((cat) => !nextChoices[cat.id]);
-    if (missing.length > 0) {
-      return {
-        ok: false,
-        error: `Vote em todas as categorias antes de finalizar (falta: ${missing[0].title}).`,
-      };
-    }
+  if (nominee.id === voterId) {
+    return { ok: false, error: 'Você não pode votar em si mesmo! Escolha um colega confirmado.' };
+  }
+  if (nominee.attendance !== ATTENDANCE.YES) {
+    return {
+      ok: false,
+      error: 'Só podem receber votos colegas que confirmaram presença na confraternização.',
+    };
   }
 
   const now = new Date().toISOString();
-  const nextRecord = {
-    finalized: Boolean(finalize),
-    finalizedAt: finalize ? now : null,
-    updatedAt: now,
-    choices: nextChoices,
+  const prevCatCounts = awards.countsByCategory[categoryId] || {};
+  const nomineeKey = String(targetId);
+
+  const nextCountsByCategory = {
+    ...awards.countsByCategory,
+    [categoryId]: {
+      ...prevCatCounts,
+      [nomineeKey]: (prevCatCounts[nomineeKey] || 0) + 1,
+    },
+  };
+
+  const nextVotedByVoter = {
+    ...awards.votedCategoriesByVoter,
+    [voterKey]: {
+      ...existingParticipation,
+      [categoryId]: now,
+    },
   };
 
   return {
     ok: true,
-    voterRecord: nextRecord,
+    votedAt: now,
+    voterParticipation: nextVotedByVoter[voterKey],
     state: {
       ...state,
       updatedAt: now,
       awards: {
         ...awards,
-        votesByVoter: {
-          ...awards.votesByVoter,
-          [voterKey]: nextRecord,
-        },
+        countsByCategory: nextCountsByCategory,
+        votedCategoriesByVoter: nextVotedByVoter,
       },
     },
   };
 }
 
 /**
- * Calcula a apuração completa do SUTI AWARDS por categoria (apenas votos finalizados).
+ * Calcula a apuração completa do SUTI AWARDS por categoria (apenas contagens anônimas).
  */
 function computeAwardsResults(state) {
   const awards = normalizeAwardsState(state.awards, state.colleagues);
   const colleagueById = new Map(state.colleagues.map((c) => [c.id, c]));
-  const records = Object.values(awards.votesByVoter);
-  const finalizedRecords = records.filter((r) => r.finalized);
+
+  const participantKeys = Object.keys(awards.votedCategoriesByVoter).filter(
+    (k) => Object.keys(awards.votedCategoriesByVoter[k] || {}).length > 0
+  );
 
   const categoriesResults = awards.categories.map((cat) => {
-    const counts = new Map();
+    const catCounts = awards.countsByCategory[cat.id] || {};
     let totalVotes = 0;
 
-    for (const rec of finalizedRecords) {
-      const nomineeId = rec.choices?.[cat.id];
-      if (!nomineeId || !colleagueById.has(nomineeId)) continue;
-      counts.set(nomineeId, (counts.get(nomineeId) || 0) + 1);
-      totalVotes += 1;
+    for (const [nomKey, qty] of Object.entries(catCounts)) {
+      if (!colleagueById.has(Number(nomKey))) continue;
+      totalVotes += Number(qty) || 0;
     }
 
-    const ranking = Array.from(counts.entries())
-      .map(([nomineeId, votes]) => {
-        const person = colleagueById.get(nomineeId);
+    const ranking = Object.entries(catCounts)
+      .filter(([nomKey, qty]) => colleagueById.has(Number(nomKey)) && Number(qty) > 0)
+      .map(([nomKey, qty]) => {
+        const nomId = Number(nomKey);
+        const person = colleagueById.get(nomId);
+        const votes = Number(qty);
         return {
-          colleagueId: nomineeId,
+          colleagueId: nomId,
           name: person.name,
           txId: person.txId,
           votes,
@@ -4933,8 +5097,7 @@ function computeAwardsResults(state) {
   return {
     votingOpen: awards.votingOpen,
     resultsPublished: awards.resultsPublished,
-    totalVotersFinalized: finalizedRecords.length,
-    totalVotersInProgress: records.length - finalizedRecords.length,
+    totalVotersParticipated: participantKeys.length,
     categories: categoriesResults,
   };
 }
@@ -5786,17 +5949,17 @@ async function withdrawRemoteAttendance(backendUrl, { email, sessionToken }) {
 }
 
 /**
- * Envia/salva ou finaliza votos do colaborador no SUTI AWARDS (backend GAS).
+ * Registra voto anônimo em uma categoria no SUTI AWARDS (backend GAS).
  */
-async function submitRemoteAwardsVotes(backendUrl, { email, sessionToken, choices, finalize = false }) {
-  return callGasBackend(backendUrl, 'submitAwardsVotes', { email, sessionToken, choices, finalize });
+async function castRemoteAwardsVote(backendUrl, { email, sessionToken, categoryId, nomineeId }) {
+  return callGasBackend(backendUrl, 'castAwardsVote', { email, sessionToken, categoryId, nomineeId });
 }
 
 /**
- * Busca os votos individuais do colaborador autenticado no SUTI AWARDS (voto secreto).
+ * Busca apenas os timestamps das categorias em que o colaborador já votou (voto anônimo).
  */
-async function fetchRemoteMyAwardsVotes(backendUrl, { email, sessionToken }) {
-  return callGasBackend(backendUrl, 'getMyAwardsVotes', { email, sessionToken });
+async function fetchRemoteMyAwardsParticipation(backendUrl, { email, sessionToken }) {
+  return callGasBackend(backendUrl, 'getMyAwardsParticipation', { email, sessionToken });
 }
 
 /**
@@ -7827,12 +7990,14 @@ function handleResetState() {
 }
 
 // ---------------------------------------------------------------------------
-// Módulo SUTI AWARDS (Votação entre Colaboradores & Apuração)
+// Módulo SUTI AWARDS (Votação Anônima por Categoria & Apuração)
 // ---------------------------------------------------------------------------
-let awardsRemoteWriteQueue = Promise.resolve();
 let awardsDraftCategories = null;
+let activeAwardsModalCategoryId = null;
+let selectedAwardsModalNomineeId = null;
+let awardsModalBusy = false;
 
-function renderAwardsRankingGrid(container, results, { emptyMessage = 'Nenhum voto finalizado ainda.' } = {}) {
+function renderAwardsRankingGrid(container, results, { showCounts = true, emptyMessage = 'Nenhum voto registrado ainda.' } = {}) {
   if (!results.categories.length) {
     container.innerHTML = '<p class="text-muted">Nenhuma categoria cadastrada.</p>';
     return;
@@ -7843,7 +8008,7 @@ function renderAwardsRankingGrid(container, results, { emptyMessage = 'Nenhum vo
       const topHtml = cat.ranking.length
         ? `<ol class="awards-ranking-list">
             ${cat.ranking
-              .slice(0, 5)
+              .slice(0, showCounts ? 5 : 3)
               .map((entry, idx) => {
                 const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}º`;
                 const voteLabel = entry.votes === 1 ? '1 voto' : `${entry.votes} votos`;
@@ -7851,11 +8016,19 @@ function renderAwardsRankingGrid(container, results, { emptyMessage = 'Nenhum vo
                   <li class="awards-ranking-item ${idx === 0 ? 'is-leader' : ''}">
                     <div class="awards-ranking-row">
                       <span class="awards-ranking-name">${medal} ${escapeHtml(entry.name)}</span>
-                      <span class="awards-ranking-votes">${voteLabel} (${entry.percentage}%)</span>
+                      ${
+                        showCounts
+                          ? `<span class="awards-ranking-votes">${voteLabel} (${entry.percentage}%)</span>`
+                          : ''
+                      }
                     </div>
-                    <div class="awards-ranking-bar-track">
-                      <div class="awards-ranking-bar-fill" style="width: ${entry.percentage}%;"></div>
-                    </div>
+                    ${
+                      showCounts
+                        ? `<div class="awards-ranking-bar-track">
+                            <div class="awards-ranking-bar-fill" style="width: ${entry.percentage}%;"></div>
+                          </div>`
+                        : ''
+                    }
                   </li>
                 `;
               })
@@ -7873,7 +8046,11 @@ function renderAwardsRankingGrid(container, results, { emptyMessage = 'Nenhum vo
                 <p class="awards-cat-desc">${escapeHtml(cat.description)}</p>
               </div>
             </div>
-            <span class="status-badge badge-neutral">${cat.totalVotes} ${cat.totalVotes === 1 ? 'voto' : 'votos'}</span>
+            ${
+              showCounts
+                ? `<span class="status-badge badge-neutral">${cat.totalVotes} ${cat.totalVotes === 1 ? 'voto' : 'votos'}</span>`
+                : ''
+            }
           </div>
           ${topHtml}
         </article>
@@ -7886,21 +8063,21 @@ async function syncMyAwardsVotesIfNeeded() {
   const voter = getActiveColleague();
   if (!voter || !hasRemoteBackend()) return;
 
-  const res = await fetchRemoteMyAwardsVotes(appState.config.backendUrl, {
+  const res = await fetchRemoteMyAwardsParticipation(appState.config.backendUrl, {
     email: voter.email,
     sessionToken: colleagueSession?.token || null,
   });
   if (!res.ok) return;
 
-  if (res.voterRecord && typeof res.voterRecord === 'object') {
+  if (res.participation && typeof res.participation === 'object') {
     const awards = normalizeAwardsState(appState.awards, appState.colleagues);
     const nextState = {
       ...appState,
       awards: {
         ...awards,
-        votesByVoter: {
-          ...awards.votesByVoter,
-          [String(voter.id)]: res.voterRecord,
+        votedCategoriesByVoter: {
+          ...awards.votedCategoriesByVoter,
+          [String(voter.id)]: res.participation,
         },
       },
     };
@@ -7929,235 +8106,216 @@ function renderAwardsView() {
   $('awards-main-view').classList.toggle('is-hidden', !voter);
   if (!voter) return;
 
-  const record = awards.votesByVoter[String(voter.id)] || {
-    finalized: false,
-    finalizedAt: null,
-    updatedAt: null,
-    choices: {},
-  };
-
+  const participation = awards.votedCategoriesByVoter[String(voter.id)] || {};
   $('awards-voter-avatar').textContent = getInitials(voter.name);
   $('awards-voter-name').textContent = voter.name;
   $('awards-voter-email').textContent = voter.email;
 
   const totalCats = awards.categories.length;
-  const votedCount = awards.categories.filter((c) => Boolean(record.choices?.[c.id])).length;
+  const votedCount = awards.categories.filter((c) => Boolean(participation[c.id])).length;
   $('awards-progress-badge').textContent = `${votedCount} de ${totalCats} votadas`;
 
   const statusBadge = $('awards-voter-status-badge');
-  if (record.finalized) {
-    statusBadge.className = 'status-badge badge-green';
-    statusBadge.textContent = 'Votos Finalizados';
-  } else if (!awards.votingOpen) {
+  if (!awards.votingOpen) {
     statusBadge.className = 'status-badge badge-red';
     statusBadge.textContent = 'Votação Encerrada';
+  } else if (votedCount === totalCats && totalCats > 0) {
+    statusBadge.className = 'status-badge badge-green';
+    statusBadge.textContent = 'Todas votadas';
   } else {
-    statusBadge.className = 'status-badge badge-yellow';
-    statusBadge.textContent = 'Em preenchimento';
+    statusBadge.className = 'status-badge badge-blue';
+    statusBadge.textContent = 'Votação aberta';
   }
 
-  const locked = record.finalized || !awards.votingOpen;
-  $('awards-ballot-form').classList.toggle('is-hidden', locked);
-  $('awards-finalized-card').classList.toggle('is-hidden', !locked);
+  $('awards-closed-banner').classList.toggle('is-hidden', awards.votingOpen);
+  $('awards-secret-card').classList.toggle('is-hidden', awards.resultsPublished);
 
-  if (!locked) {
-    const candidates = appState.colleagues
-      .filter((c) => c.id !== voter.id)
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  $('awards-categories-buttons').innerHTML = awards.categories
+    .map((cat) => {
+      const votedAt = participation[cat.id];
+      const isVoted = Boolean(votedAt);
+      const isDisabled = isVoted || !awards.votingOpen;
+      const actionHtml = isVoted
+        ? `<span class="status-badge badge-green">✓ Voto registrado (${escapeHtml(formatDateTime(votedAt))})</span>`
+        : awards.votingOpen
+          ? '<span class="btn btn-primary btn-sm">Votar nesta categoria →</span>'
+          : '<span class="status-badge badge-neutral">Encerrada</span>';
 
-    $('awards-categories-grid').innerHTML = awards.categories
-      .map((cat) => {
-        const selectedId = record.choices?.[cat.id] || '';
-        const optionsHtml = [
-          '<option value="">Selecione um(a) colega...</option>',
-          ...candidates.map(
-            (cand) =>
-              `<option value="${cand.id}" ${Number(selectedId) === cand.id ? 'selected' : ''}>${escapeHtml(
-                cand.name
-              )}</option>`
-          ),
-        ].join('');
-
-        return `
-          <article class="awards-category-card ${selectedId ? 'is-voted' : ''}">
-            <div class="awards-cat-head">
-              <span class="awards-cat-emoji" aria-hidden="true">${escapeHtml(cat.emoji)}</span>
-              <div>
-                <h3 class="awards-cat-title">${escapeHtml(cat.title)}</h3>
-                <p class="awards-cat-desc">${escapeHtml(cat.description)}</p>
-              </div>
+      return `
+        <button
+          type="button"
+          class="awards-cat-btn ${isVoted ? 'is-voted' : ''}"
+          data-awards-cat-id="${escapeHtml(cat.id)}"
+          ${isDisabled ? 'disabled' : ''}
+        >
+          <div class="awards-cat-btn-main">
+            <span class="awards-cat-emoji" aria-hidden="true">${escapeHtml(cat.emoji)}</span>
+            <div>
+              <h3 class="awards-cat-title">${escapeHtml(cat.title)}</h3>
+              <p class="awards-cat-desc">${escapeHtml(cat.description)}</p>
             </div>
-            <div class="form-group">
-              <label for="awards-select-${escapeHtml(cat.id)}">Seu voto nesta categoria</label>
-              <select
-                id="awards-select-${escapeHtml(cat.id)}"
-                class="awards-nominee-select"
-                data-category-id="${escapeHtml(cat.id)}"
-              >
-                ${optionsHtml}
-              </select>
-            </div>
-          </article>
-        `;
-      })
-      .join('');
-
-    $('awards-last-updated').textContent = record.updatedAt
-      ? `Último voto salvo: ${formatDateTime(record.updatedAt)}`
-      : '';
-  } else {
-    $('awards-finalized-banner').className = record.finalized ? 'alert alert-success' : 'alert alert-warning';
-    $('awards-finalized-banner').textContent = record.finalized
-      ? `Seus votos no SUTI AWARDS foram finalizados${
-          record.finalizedAt ? ` em ${formatDateTime(record.finalizedAt)}` : ''
-        }!`
-      : 'A votação do SUTI AWARDS foi encerrada pela organização.';
-
-    $('awards-secret-card').classList.toggle('is-hidden', awards.resultsPublished);
-
-    const colleagueById = new Map(appState.colleagues.map((c) => [c.id, c]));
-    $('awards-my-votes-list').innerHTML = awards.categories
-      .map((cat) => {
-        const nomineeId = record.choices?.[cat.id];
-        const nominee = nomineeId ? colleagueById.get(nomineeId) : null;
-        return `
-          <div>
-            <dt>${escapeHtml(cat.emoji)} ${escapeHtml(cat.title)}</dt>
-            <dd>${nominee ? escapeHtml(nominee.name) : '<span class="text-muted">Sem voto registrado</span>'}</dd>
           </div>
-        `;
-      })
-      .join('');
-  }
+          <div class="awards-cat-btn-action">${actionHtml}</div>
+        </button>
+      `;
+    })
+    .join('');
 
   const publicCard = $('awards-public-results-card');
   publicCard.classList.toggle('is-hidden', !awards.resultsPublished);
   if (awards.resultsPublished) {
     const results = computeAwardsResults(appState);
-    $('awards-public-results-lead').textContent = `Apuração oficial com ${results.totalVotersFinalized} ${
-      results.totalVotersFinalized === 1 ? 'colaborador participante' : 'colaboradores participantes'
-    }.`;
-    renderAwardsRankingGrid($('awards-public-results-grid'), results);
+    renderAwardsRankingGrid($('awards-public-results-grid'), results, { showCounts: false });
   }
 }
 
-async function persistAwardsVotes(choices, { finalize = false } = {}) {
-  const voter = getActiveColleague();
-  if (!voter) return { ok: false };
-
-  setAlert($('awards-vote-error'), '');
-  const localRes = submitAwardsVotes(appState, voter.id, choices, { finalize });
-  if (!localRes.ok) {
-    setAlert($('awards-vote-error'), localRes.error);
-    showToast(localRes.error, 'danger');
-    return localRes;
-  }
-
-  if (hasRemoteBackend()) {
-    $('awards-autosave-status-text').textContent = finalize
-      ? 'Finalizando e registrando seus votos...'
-      : 'Salvando seu voto...';
-
-    const remoteRes = await new Promise((resolve) => {
-      awardsRemoteWriteQueue = awardsRemoteWriteQueue
-        .catch(() => {})
-        .then(() =>
-          submitRemoteAwardsVotes(appState.config.backendUrl, {
-            email: voter.email,
-            sessionToken: colleagueSession?.token || null,
-            choices,
-            finalize,
-          })
-        )
-        .then(resolve)
-        .catch((err) => resolve({ ok: false, error: err?.message || 'Erro de conexão.' }));
-    });
-
-    if (!remoteRes.ok) {
-      const errMsg = remoteRes.error || 'Falha ao salvar votos no servidor.';
-      if (!handleRemoteSessionExpiredIfNeeded(errMsg, voter)) {
-        setAlert($('awards-vote-error'), errMsg);
-        showToast(errMsg, 'danger');
-        $('awards-autosave-status-text').textContent = 'Erro ao salvar voto — tente novamente.';
-      } else {
-        switchMainView('colleague');
-      }
-      return remoteRes;
-    }
-
-    let committed = false;
-    if (remoteRes.state) {
-      const validated = validateAndNormalizeImportedState(remoteRes.state);
-      if (validated.ok) {
-        const currentAwards = normalizeAwardsState(appState.awards, appState.colleagues);
-        const mergedAwards = normalizeAwardsState(validated.state.awards, validated.state.colleagues);
-        mergedAwards.votesByVoter = {
-          ...mergedAwards.votesByVoter,
-          [String(voter.id)]: remoteRes.voterRecord || localRes.voterRecord,
-        };
-        committed = commitState({
-          ...validated.state,
-          config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
-          awards: {
-            ...currentAwards,
-            ...mergedAwards,
-          },
-        });
-      }
-    }
-    if (!committed) {
-      commitState(localRes.state);
-    }
-  } else {
-    if (!commitState(localRes.state)) return { ok: false };
-  }
-
-  $('awards-autosave-status-text').textContent = finalize
-    ? 'Votos finalizados!'
-    : `Voto salvo automaticamente às ${formatTime(new Date().toISOString())}.`;
-
-  return { ok: true };
-}
-
-function collectCurrentAwardsBallotChoices() {
-  const choices = {};
-  document.querySelectorAll('#awards-categories-grid .awards-nominee-select').forEach((sel) => {
-    const catId = sel.dataset.categoryId;
-    if (catId && sel.value) {
-      choices[catId] = Number(sel.value);
-    }
-  });
-  return choices;
-}
-
-async function handleFinalizeAwards(event) {
-  event.preventDefault();
+function openAwardsVoteModal(categoryId) {
   const voter = getActiveColleague();
   if (!voter) return;
 
-  const choices = collectCurrentAwardsBallotChoices();
-  const preview = submitAwardsVotes(appState, voter.id, choices, { finalize: true });
-  if (!preview.ok) {
-    setAlert($('awards-vote-error'), preview.error);
-    showToast(preview.error, 'danger');
+  const awards = normalizeAwardsState(appState.awards, appState.colleagues);
+  if (!awards.votingOpen) {
+    showToast('A votação do SUTI AWARDS está encerrada pela organização.', 'warning');
     return;
   }
 
-  const confirmed = window.confirm(
-    'Deseja finalizar seus votos no SUTI AWARDS?\n\nApós finalizar, não será possível trocar os indicados.'
-  );
-  if (!confirmed) return;
+  const category = awards.categories.find((c) => c.id === categoryId);
+  if (!category) return;
 
-  const btn = $('btn-finalize-awards');
-  btn.disabled = true;
-  btn.textContent = 'Finalizando votos...';
-  const res = await persistAwardsVotes(choices, { finalize: true });
-  btn.disabled = false;
-  btn.textContent = 'Finalizar Votação';
+  if (awards.votedCategoriesByVoter[String(voter.id)]?.[categoryId]) {
+    showToast(`Você já votou em "${category.title}".`, 'info');
+    return;
+  }
 
-  if (res.ok) {
-    showToast('Votos no SUTI AWARDS finalizados com sucesso! 🏆', 'success');
+  activeAwardsModalCategoryId = categoryId;
+  selectedAwardsModalNomineeId = null;
+  awardsModalBusy = false;
+
+  $('awards-modal-emoji').textContent = category.emoji || '🏆';
+  $('awards-modal-title').textContent = category.title;
+  $('awards-modal-desc').textContent = category.description || '';
+  setAlert($('awards-modal-error'), '');
+
+  const confirmBtn = $('btn-confirm-awards-vote');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Confirmar Voto';
+
+  const nominees = getEligibleAwardsNominees(appState, voter.id);
+  const listEl = $('awards-modal-candidates-list');
+
+  if (nominees.length === 0) {
+    listEl.innerHTML =
+      '<div class="alert alert-info" style="margin:0;">Ainda não há outros colegas com presença confirmada disponíveis para receber voto.</div>';
+  } else {
+    listEl.innerHTML = nominees
+      .map(
+        (person) => `
+        <button
+          type="button"
+          class="awards-candidate-option"
+          data-nominee-id="${person.id}"
+          role="radio"
+          aria-checked="false"
+        >
+          <span>${escapeHtml(person.name)}</span>
+          <span class="awards-candidate-check" aria-hidden="true"></span>
+        </button>
+      `
+      )
+      .join('');
+  }
+
+  $('awards-vote-modal').classList.remove('is-hidden');
+  document.body.classList.add('modal-open');
+}
+
+function closeAwardsVoteModal(force = false) {
+  if (awardsModalBusy && !force) return;
+  awardsModalBusy = false;
+  activeAwardsModalCategoryId = null;
+  selectedAwardsModalNomineeId = null;
+  $('awards-vote-modal').classList.add('is-hidden');
+  document.body.classList.remove('modal-open');
+}
+
+async function confirmAwardsVote() {
+  if (awardsModalBusy || !activeAwardsModalCategoryId || !selectedAwardsModalNomineeId) return;
+
+  const voter = getActiveColleague();
+  if (!voter) {
+    closeAwardsVoteModal(true);
+    return;
+  }
+
+  const categoryId = activeAwardsModalCategoryId;
+  const nomineeId = selectedAwardsModalNomineeId;
+
+  setAlert($('awards-modal-error'), '');
+  const localRes = castAwardsCategoryVote(appState, voter.id, categoryId, nomineeId);
+  if (!localRes.ok) {
+    setAlert($('awards-modal-error'), localRes.error);
+    showToast(localRes.error, 'danger');
+    return;
+  }
+
+  const confirmBtn = $('btn-confirm-awards-vote');
+  const cancelBtn = $('btn-cancel-awards-modal');
+  awardsModalBusy = true;
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Registrando voto...';
+  cancelBtn.disabled = true;
+
+  try {
+    if (hasRemoteBackend()) {
+      const remoteRes = await castRemoteAwardsVote(appState.config.backendUrl, {
+        email: voter.email,
+        sessionToken: colleagueSession?.token || null,
+        categoryId,
+        nomineeId,
+      });
+
+      if (!remoteRes.ok) {
+        const errMsg = remoteRes.error || 'Falha ao registrar voto no servidor.';
+        if (handleRemoteSessionExpiredIfNeeded(errMsg, voter)) {
+          closeAwardsVoteModal(true);
+          switchMainView('colleague');
+          return;
+        }
+        setAlert($('awards-modal-error'), errMsg);
+        showToast(errMsg, 'danger');
+        return;
+      }
+
+      let committed = false;
+      if (remoteRes.state) {
+        const validated = validateAndNormalizeImportedState(remoteRes.state);
+        if (validated.ok) {
+          const mergedAwards = normalizeAwardsState(validated.state.awards, validated.state.colleagues);
+          mergedAwards.votedCategoriesByVoter = {
+            ...mergedAwards.votedCategoriesByVoter,
+            [String(voter.id)]: remoteRes.voterParticipation || localRes.voterParticipation,
+          };
+          committed = commitState({
+            ...validated.state,
+            config: { ...validated.state.config, backendUrl: appState.config.backendUrl },
+            awards: mergedAwards,
+          });
+        }
+      }
+      if (!committed) {
+        commitState(localRes.state);
+      }
+    } else {
+      if (!commitState(localRes.state)) return;
+    }
+
+    closeAwardsVoteModal(true);
+    showToast('Voto registrado com sucesso! 🏆', 'success');
+  } finally {
+    awardsModalBusy = false;
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = 'Confirmar Voto';
+    cancelBtn.disabled = false;
   }
 }
 
@@ -8165,9 +8323,9 @@ function renderOrganizerAwardsPanel() {
   const awards = normalizeAwardsState(appState.awards, appState.colleagues);
   const results = computeAwardsResults(appState);
 
-  $('org-awards-participation').textContent = `${results.totalVotersFinalized} de ${
+  $('org-awards-participation').textContent = `${results.totalVotersParticipated} de ${
     appState.colleagues.length
-  } colaboradores finalizaram os votos (${results.totalVotersInProgress} em preenchimento).`;
+  } colaboradores já registraram pelo menos 1 voto.`;
 
   const openBtn = $('btn-toggle-awards-open');
   openBtn.textContent = awards.votingOpen ? 'Encerrar Votação' : 'Reabrir Votação';
@@ -8175,7 +8333,7 @@ function renderOrganizerAwardsPanel() {
   const pubBtn = $('btn-toggle-awards-publish');
   pubBtn.textContent = awards.resultsPublished ? 'Ocultar Resultados (Manter Secreto)' : 'Revelar Resultados p/ Todos';
 
-  renderAwardsRankingGrid($('org-awards-results-grid'), results);
+  renderAwardsRankingGrid($('org-awards-results-grid'), results, { showCounts: true });
   awardsDraftCategories = awards.categories.map((c) => ({ ...c }));
   renderOrganizerAwardsCategoriesList();
 }
@@ -8270,18 +8428,35 @@ function bindEvents() {
   $('nav-tab-awards').addEventListener('click', () => switchMainView('awards'));
   $('nav-tab-organizer').addEventListener('click', () => switchMainView('organizer'));
 
-  // SUTI Awards (Colaborador)
+  // SUTI Awards (Colaborador — botões que abrem modal de participantes confirmados)
   $('btn-awards-go-login').addEventListener('click', () => {
     switchMainView('colleague');
     $('colleague-email-input').focus();
   });
-  $('awards-categories-grid').addEventListener('change', (e) => {
-    const sel = e.target.closest('.awards-nominee-select');
-    if (!sel) return;
-    const choices = collectCurrentAwardsBallotChoices();
-    persistAwardsVotes(choices, { finalize: false });
+  $('awards-categories-buttons').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-awards-cat-id]');
+    if (!btn || btn.disabled) return;
+    openAwardsVoteModal(btn.dataset.awardsCatId);
   });
-  $('awards-ballot-form').addEventListener('submit', handleFinalizeAwards);
+  $('awards-modal-candidates-list').addEventListener('click', (e) => {
+    const option = e.target.closest('button[data-nominee-id]');
+    if (!option) return;
+    selectedAwardsModalNomineeId = Number(option.dataset.nomineeId);
+    document.querySelectorAll('#awards-modal-candidates-list .awards-candidate-option').forEach((el) => {
+      const isSel = el === option;
+      el.classList.toggle('is-selected', isSel);
+      el.setAttribute('aria-checked', String(isSel));
+      el.querySelector('.awards-candidate-check').textContent = isSel ? '✓' : '';
+    });
+    $('btn-confirm-awards-vote').disabled = !selectedAwardsModalNomineeId;
+    setAlert($('awards-modal-error'), '');
+  });
+  $('btn-confirm-awards-vote').addEventListener('click', confirmAwardsVote);
+  $('btn-close-awards-modal').addEventListener('click', () => closeAwardsVoteModal());
+  $('btn-cancel-awards-modal').addEventListener('click', () => closeAwardsVoteModal());
+  $('awards-vote-modal').addEventListener('click', (e) => {
+    if (e.target === $('awards-vote-modal')) closeAwardsVoteModal();
+  });
 
   // SUTI Awards (Organizador)
   $('btn-toggle-awards-open').addEventListener('click', () => {
@@ -8629,6 +8804,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeAwardsVoteModal();
       closeFinalizeConfirmModal();
       closeReceiptModal();
       closeEditGuestModal();
